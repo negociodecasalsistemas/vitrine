@@ -287,7 +287,7 @@ function CatalogCard({ niche, color, onColor, index }: { niche: Niche; color: Pa
   const [, navigate] = useLocation();
   const pal = paletteById(color);
   const cat = CATEGORIES.find(c => c.id === niche.category);
-  const href = `${sitePath(niche.slug)}?cor=${pal.id}`;
+  const href = sitePath(niche.slug);
   return (
     <article
       onClick={() => navigate(href)}
@@ -440,7 +440,7 @@ function ColorsShowcase() {
               </button>
             ))}
           </div>
-          <Link href={`${sitePath(niche.slug)}?cor=${pal.id}`} className="mt-10 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[14.5px] font-semibold text-paper">
+          <Link href={sitePath(niche.slug)} className="mt-10 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[14.5px] font-semibold text-paper">
             Ver na demonstração completa <ArrowUpRight className="size-4" />
           </Link>
         </div>

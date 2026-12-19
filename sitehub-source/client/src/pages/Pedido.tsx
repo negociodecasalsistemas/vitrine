@@ -159,7 +159,7 @@ export default function Pedido() {
           <Link href="/" className="rounded-full border border-ink/15 bg-white px-5 py-3 text-[14px] font-semibold">
             Ver outros modelos
           </Link>
-          <Link href={`${sitePath(niche.slug)}?cor=${pal.id}`} className="rounded-full px-5 py-3 text-[14px] font-medium text-stone hover:text-ink">
+          <Link href={sitePath(niche.slug)} className="rounded-full px-5 py-3 text-[14px] font-medium text-stone hover:text-ink">
             Rever demonstração
           </Link>
         </div>
