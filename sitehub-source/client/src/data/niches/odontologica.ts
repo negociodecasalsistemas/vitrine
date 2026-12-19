@@ -1,0 +1,80 @@
+import type { Niche } from "../types";
+
+export const odontologica: Niche = {
+  slug: "clinicas-odontologicas",
+  name: "Clínicas odontológicas",
+  shortName: "Odontologia",
+  category: "saude",
+  keywords: ["dentista", "dental", "odontologia", "implante", "aparelho", "clareamento", "ortodontia", "canal", "dente", "sorriso"],
+  summary: "Autoridade clínica, agendamento rápido e destaque para tratamentos de maior valor.",
+  defaultColor: "azul",
+  layout: "split",
+  brand: { name: "Sorriso Nobre", slogan: "Odontologia de precisão" },
+  hero: {
+    eyebrow: "Clínica odontológica",
+    title: "O sorriso que você",
+    highlight: "merece ter",
+    subtitle:
+      "Implantes, clareamento e ortodontia com tecnologia digital, ambiente acolhedor e parcelamento sem burocracia. Sua primeira avaliação é por nossa conta.",
+    cta: "Agendar avaliação",
+    secondaryCta: "Ver tratamentos",
+    badges: ["Biossegurança nível hospitalar", "Scanner 3D", "Atendimento no mesmo dia"],
+  },
+  image: "1606811971618-4486d14f3f99",
+  gallery: ["1629909613654-28e377c37b09", "1588776814546-1ffcf47267a5"],
+  stats: [
+    { value: "12 mil", label: "sorrisos transformados" },
+    { value: "4,9", label: "nota média no Google" },
+    { value: "18 anos", label: "de experiência clínica" },
+  ],
+  services: [
+    { icon: "smile", title: "Implantes dentários", desc: "Cirurgia guiada por computador com planejamento digital e prótese no mesmo protocolo.", meta: "a partir de 12x" },
+    { icon: "sparkles", title: "Clareamento a laser", desc: "Sessão única de 50 minutos com resultado visível imediato e mínimo de sensibilidade." },
+    { icon: "shield", title: "Ortodontia invisível", desc: "Alinhadores transparentes, removíveis, para endireitar o sorriso com discrição total." },
+    { icon: "heart", title: "Odontopediatria", desc: "Ambiente lúdico e equipe treinada para as primeiras visitas sem medo." },
+    { icon: "activity", title: "Canal (endodontia)", desc: "Tratamento com microscópio que preserva o dente e acelera a recuperação." },
+    { icon: "clock", title: "Urgência odontológica", desc: "Vagas reservadas todos os dias para dor de dente, fraturas e traumas." },
+  ],
+  why: {
+    kicker: "Por que Sorriso Nobre",
+    title: "Tecnologia que devolve confiança em cada consulta",
+    text: "Cada caso começa com um escaneamento digital e termina com um plano claro, com valores fechados e sem surpresas no final.",
+    points: [
+      "Planejamento 3D com simulação do resultado antes de começar",
+      "Sterilização rastreada lote a lote",
+      "Parcelamento em até 24x no cartão e boleto",
+      "Equipe de especialistas, sem terceirização",
+    ],
+  },
+  offerings: {
+    kicker: "Tratamentos",
+    title: "Protocolos com valor transparente",
+    subtitle: "Valores de referência para avaliação. O plano final é definido na consulta, sem custo adicional.",
+    variant: "plans",
+    items: [
+      { name: "Avaliação completa", desc: "Radiografia panorâmica, escaneamento e plano de tratamento", price: "Grátis", tag: "Mais procurado", highlight: true },
+      { name: "Clareamento a laser", desc: "Sessão única com aplicação profissional", price: "R$ 890" },
+      { name: "Implante unitário", desc: "Cirurgia guiada + coroa de porcelana", price: "R$ 3.900", period: "ou 12x" },
+      { name: "Alinhadores invisíveis", desc: "Plano de 12 a 18 meses", price: "R$ 5.500", period: "ou 24x" },
+    ],
+  },
+  steps: [
+    { title: "Agende pelo WhatsApp", desc: "Escolha o melhor horário em menos de um minuto." },
+    { title: "Avaliação com diagnóstico", desc: "Exames digitais e conversa franca sobre cada opção." },
+    { title: "Plano personalizado", desc: "Valores fechados, parcelamento e datas definidas." },
+    { title: "Acompanhamento", desc: "Retornos programados e suporte direto pelo celular." },
+  ],
+  testimonials: [
+    { name: "Mariana Alves", role: "Paciente de implantes", text: "Tinha medo de dentista há anos. Saí da primeira consulta com o plano inteiro na mão e sem pressão nenhuma." },
+    { name: "Rafael Costa", role: "Clareamento + ortodontia", text: "Atendimento pontual, ambiente impecável. Meu sorriso mudou e a diferença no antes e depois impressiona." },
+    { name: "Juliana Prado", role: "Mãe da Sofia, 6 anos", text: "A Sofia pede para voltar à clínica. Isso diz tudo sobre como a equipe trata as crianças." },
+  ],
+  faq: [
+    { q: "Você aceitam convênios?", a: "Trabalhamos com particular e reembolso, emitimos todos os recibos exigidos pelo seu plano para você receber de volta." },
+    { q: "O implante dói?", a: "A cirurgia é feita com anestesia local e sedação opcional. A maioria dos pacientes volta às atividades no dia seguinte." },
+    { q: "Quanto tempo dura o clareamento?", a: "O resultado costuma durar de 1 a 2 anos, dependendo dos hábitos. A manutenção é simples e acompanhamos você." },
+    { q: "Atendem emergências aos sábados?", a: "Sim, mantemos vagas de urgência todos os dias, incluindo sábados pela manhã." },
+  ],
+  contact: { city: "São Paulo", address: "Av. Paulista, 1200 — Bela Vista", hours: "Seg a sex, 8h às 19h · Sáb, 8h às 13h" },
+  whatsappMessage: "Olá! Vim pelo site e gostaria de agendar uma avaliação odontológica.",
+};
