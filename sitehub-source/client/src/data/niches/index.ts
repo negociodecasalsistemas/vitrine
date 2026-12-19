@@ -7,6 +7,7 @@ import { casaNiches } from "./casa";
 import { tecnicosNiches } from "./tecnicos";
 import { negociosNiches } from "./negocios";
 import { lojaDeRoupas } from "./moda";
+import { canonicalSlugFor } from "@/lib/siteRoutes";
 
 const bySlug = (list: Niche[]) => (slug: string) => {
   const found = list.find(n => n.slug === slug);
@@ -52,4 +53,4 @@ export const NICHES: Niche[] = [
   get("auto-escolas"),
 ];
 
-export const nicheBySlug = (slug: string) => NICHES.find(n => n.slug === slug);
+export const nicheBySlug = (slug: string) => NICHES.find(n => n.slug === canonicalSlugFor(slug));
