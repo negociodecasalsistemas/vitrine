@@ -4,6 +4,7 @@ import { ArrowUpRight, CornerDownLeft, Search, X } from "lucide-react";
 import { NICHES } from "@/data/niches";
 import { CATEGORIES } from "@/data/categories";
 import { POPULAR_SEARCHES, searchNiches } from "@/lib/search";
+import { sitePath } from "@/lib/siteRoutes";
 
 const PLACEHOLDERS = ["dentista", "barbearia", "pizzaria", "oficina mecânica", "clínica veterinária", "imobiliária", "curso de inglês", "cabeleireiro"];
 
@@ -33,7 +34,7 @@ export default function SmartSearch({ value, onChange }: { value: string; onChan
   const showDropdown = focused && value.trim().length > 0;
 
   const go = (slug: string) => {
-    navigate(`/modelo/${slug}`);
+    navigate(sitePath(slug));
     setFocused(false);
     inputRef.current?.blur();
   };

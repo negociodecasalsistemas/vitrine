@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { goLogin } from "@/lib/login";
+import { sitePath } from "@/lib/siteRoutes";
 
 export default function BuyDialog({
   niche,
@@ -33,7 +34,7 @@ export default function BuyDialog({
   const utils = trpc.useUtils();
   const create = trpc.sites.create.useMutation();
 
-  const returnPath = `/modelo/${niche.slug}?cor=${color}&comprar=1`;
+  const returnPath = `${sitePath(niche.slug)}?cor=${color}&comprar=1`;
 
   const goToLogin = () => goLogin(returnPath);
 
