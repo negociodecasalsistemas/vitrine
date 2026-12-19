@@ -18,7 +18,7 @@ export interface SiteSettings {
 }
 
 export const DEFAULT_SETTINGS: SiteSettings = {
-  brandName: "vitrine",
+  brandName: "Vitrion Sites",
   whatsappNumber: "5511999999999",
   paymentLink: "",
   deliveryLinkTemplate: "",

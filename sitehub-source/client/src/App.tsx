@@ -27,6 +27,8 @@ function Router() {
         <Route path={"/"} component={Home} />
         <Route path={"/modelo/:slug/produto/:productId"} component={Demo} />
         <Route path={"/modelo/:slug"} component={Demo} />
+        <Route path={"/:slug/produto/:productId"} component={Demo} />
+        <Route path={"/:slug"} component={Demo} />
         <Route path={"/pedido/:id"} component={Pedido} />
         <Route path={"/s/:id"} component={SitePage} />
         <Route path={"/painel"} component={Painel} />
