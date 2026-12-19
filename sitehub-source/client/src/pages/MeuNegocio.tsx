@@ -64,7 +64,7 @@ export default function MeuNegocio() {
       <header className="border-b border-ink/10 bg-paper/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-5">
           <Link href="/"><Wordmark /></Link>
-          <Link href="/" className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-[14px] font-medium text-stone hover:text-ink"><ArrowLeft className="size-4" /> Vitrine</Link>
+          <Link href="/" className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-[14px] font-medium text-stone hover:text-ink"><ArrowLeft className="size-4" /> Vitrion Sites</Link>
         </div>
       </header>
 

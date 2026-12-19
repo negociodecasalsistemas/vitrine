@@ -7,6 +7,7 @@ import type { CategoryId, Niche, PaletteId } from "@/data/types";
 import { paletteById, PALETTES } from "@/data/palettes";
 import { searchNiches } from "@/lib/search";
 import { getSettings, whatsappLink } from "@/config";
+import { sitePath } from "@/lib/siteRoutes";
 import DemoThumb from "@/components/DemoThumb";
 import PalettePicker from "@/components/PalettePicker";
 import SmartSearch from "@/components/SmartSearch";
@@ -41,7 +42,7 @@ export default function Home() {
   const settings = getSettings();
 
   useEffect(() => {
-    document.title = "Vitrine — sites prontos para o seu negócio";
+    document.title = "Vitrion Sites — sites prontos para o seu negócio";
   }, []);
 
   const results = useMemo(() => {
@@ -253,7 +254,7 @@ function Hero({ query, setQuery }: { query: string; setQuery: (v: string) => voi
             ][i];
             return (
               <div key={n.slug} className="absolute animate-float" style={{ left: cfg.left, top: cfg.top, zIndex: cfg.z, width: cfg.w, ["--r" as string]: `${cfg.rot}deg`, animationDelay: `${i * 1.2}s` }}>
-                <div role="link" tabIndex={0} onClick={() => navigate(`/modelo/${n.slug}`)} className="cursor-pointer">
+                <div role="link" tabIndex={0} onClick={() => navigate(sitePath(n.slug))} className="cursor-pointer">
                   <div className="overflow-hidden rounded-[22px] border border-ink/10 bg-white shadow-[0_40px_80px_-40px_rgba(14,14,16,0.55)] transition hover:shadow-[0_50px_100px_-40px_rgba(14,14,16,0.7)]">
                     <div className="flex items-center gap-1.5 border-b border-ink/10 bg-paper px-4 py-2.5">
                       <span className="size-2 rounded-full bg-ink/15" />
@@ -286,7 +287,7 @@ function CatalogCard({ niche, color, onColor, index }: { niche: Niche; color: Pa
   const [, navigate] = useLocation();
   const pal = paletteById(color);
   const cat = CATEGORIES.find(c => c.id === niche.category);
-  const href = `/modelo/${niche.slug}?cor=${pal.id}`;
+  const href = `${sitePath(niche.slug)}?cor=${pal.id}`;
   return (
     <article
       onClick={() => navigate(href)}
@@ -439,7 +440,7 @@ function ColorsShowcase() {
               </button>
             ))}
           </div>
-          <Link href={`/modelo/${niche.slug}?cor=${pal.id}`} className="mt-10 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[14.5px] font-semibold text-paper">
+          <Link href={`${sitePath(niche.slug)}?cor=${pal.id}`} className="mt-10 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[14.5px] font-semibold text-paper">
             Ver na demonstração completa <ArrowUpRight className="size-4" />
           </Link>
         </div>

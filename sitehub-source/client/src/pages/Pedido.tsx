@@ -7,6 +7,7 @@ import { nicheBySlug } from "@/data/niches";
 import { getSettings, whatsappLink } from "@/config";
 import { isPaletteId, paletteById } from "@/data/palettes";
 import { Wordmark } from "@/components/Brand";
+import { sitePath } from "@/lib/siteRoutes";
 import NotFound from "./NotFound";
 
 export default function Pedido() {
@@ -158,7 +159,7 @@ export default function Pedido() {
           <Link href="/" className="rounded-full border border-ink/15 bg-white px-5 py-3 text-[14px] font-semibold">
             Ver outros modelos
           </Link>
-          <Link href={`/modelo/${niche.slug}?cor=${pal.id}`} className="rounded-full px-5 py-3 text-[14px] font-medium text-stone hover:text-ink">
+          <Link href={`${sitePath(niche.slug)}?cor=${pal.id}`} className="rounded-full px-5 py-3 text-[14px] font-medium text-stone hover:text-ink">
             Rever demonstração
           </Link>
         </div>
