@@ -185,6 +185,16 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        // Firebase num pacote próprio: fica em cache do navegador entre deploys.
+        manualChunks(id: string) {
+          if (id.includes("node_modules/@firebase") || id.includes("node_modules/firebase")) return "firebase";
+          if (id.includes("node_modules/react") || id.includes("node_modules/wouter")) return "react";
+        },
+      },
+    },
   },
   server: {
     host: true,

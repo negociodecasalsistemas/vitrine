@@ -1,40 +1,46 @@
-# Firebase do SiteHub
+# Configuração — Firebase + Mercado Pago (Vitrion Sites)
 
-A configuração pública do Firebase está em `client/src/lib/firebase.ts`.
+A configuração pública do Firebase está em `client/src/lib/firebase.ts` (projeto `meusitevitrine`).
 
-## No Firebase Console
+## 1. Firebase Console
 
-1. Abra o projeto `meusitevitrine`.
-2. Em **Authentication > Sign-in method**, ative:
-   - Google;
-   - E-mail/senha.
-3. Em **Firestore Database**, crie o banco em modo de produção.
-4. Publique o conteúdo de `firestore.rules` na aba **Rules**.
-5. Em **Authentication > Settings > Authorized domains**, adicione o domínio onde o site será publicado.
+1. **Authentication > Sign-in method**: ative **E-mail/senha** e **Google**.
+2. **Authentication > Settings > Authorized domains**: adicione o domínio onde o site será publicado.
+3. **Firestore Database**: crie o banco em modo de produção.
 
-O botão **Acessar meu negócio** abre `/meu-negocio`. Cada usuário pode entrar com Google ou criar uma conta com e-mail e senha. Os dados básicos são salvos em:
+## 2. Regras do Firestore (obrigatório)
 
-```text
-businesses/{uid}
-```
-
-As regras permitem que cada pessoa leia e edite somente o próprio documento.
-
-## Pacote estático
-
-O arquivo `sitehub-static.zip` contém o build pronto para hospedagem estática. Ele inclui o `index.html`, os arquivos JavaScript, CSS e assets gerados pelo Vite. Como o Firebase Web SDK usa a configuração pública do projeto, não é necessário colocar uma chave secreta no frontend.
-
-## Desenvolvimento pelo código-fonte
+As regras novas controlam o site no ar/fora do ar e quem pode editar. Para publicar:
 
 ```bash
-pnpm install
-pnpm dev:static
+npx firebase-tools deploy --only firestore:rules --project meusitevitrine
 ```
 
-Para gerar novamente o pacote estático:
+Ou cole o conteúdo de `firestore.rules` em **Firestore Database > Rules > Publicar**.
+
+Sem essas regras a leitura pública dos sites não funciona como esperado.
+
+## 3. Mercado Pago (cobrança no site)
+
+1. Acesse sua conta **Mercado Pago** real (para receber em produção, não use a de teste).
+2. Em **Developers > Suas integrações > sua aplicação > Credenciais de produção**, copie:
+   - **Public Key** (começa com `APP_USR-`);
+   - **Access Token** (começa com `APP_USR-`).
+3. Entre em **Acessar meu negócio** com `excellentservices.excel@gmail.com`, abra **Painel Vitrion > Mercado Pago**, cole as duas chaves, escolha **Produção**, clique em **Testar conexão** e depois **Salvar**.
+
+O Access Token fica em `private/mercadopago`, legível apenas pelo administrador. O site cria a assinatura mensal de R$ 99 com cobrança automática no cartão, sem redirecionamento (tokenização pelo SDK JS v2 do Mercado Pago). Se as chaves não estiverem configuradas, o checkout mostra um aviso e o cliente fala com o suporte pelo WhatsApp.
+
+> Importante: com as credenciais de produção salvas, os pagamentos são reais. Faça uma compra de teste antes de divulgar.
+
+## 4. Preço e ajustes
+
+Em **Painel Vitrion > Ajustes** ficam o preço (padrão **R$ 99/mês**), os dias de tolerância após o vencimento, o WhatsApp de suporte, o nome da marca e administradores extras (cadastrados em `admins/{uid}`).
+
+## 5. Publicar o site
 
 ```bash
 pnpm build:static
+firebase deploy --only hosting --project meusitevitrine
 ```
 
-O resultado ficará em `dist/public`.
+Ou use `dist/public` em qualquer hospedagem estática com fallback para `index.html`.

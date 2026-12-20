@@ -1,10 +1,171 @@
 rules_version = '2';
 
+// Vitrion Sites — regras 100% Firebase (plano gratuito, sem servidor).
+// O site de um cliente fica "no ar" somente enquanto a próxima cobrança
+// (subscription.nextPaymentDate + graceDays) não venceu.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /businesses/{userId} {
-      allow read, create, update, delete: if request.auth != null
-        && request.auth.uid == userId;
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function email() {
+      return signedIn() && request.auth.token.email != null
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    // Administrador principal (e-mail fixo) ou cadastrado em admins/{uid}.
+    function isAdmin() {
+      return signedIn() && (
+        email() == 'excellentservices.excel@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Site publicamente visível (cliente sem login pode ler o site no ar).
+    function graceDur(site) {
+      return duration.value(site.get('graceDays', 0) is int ? site.get('graceDays', 0) : 0, 'd');
+    }
+    function siteIsLive(site) {
+      return site.get('status', '') == 'active'
+        && site.get('blockedByAdmin', false) != true
+        && site.get('subscription', null) is map
+        && site.get('subscription', {}).get('nextPaymentDate', null) is timestamp
+        && request.time <= site.get('subscription', {}).get('nextPaymentDate', null) + graceDur(site);
+    }
+
+    function isOwner(site) {
+      return signedIn() && (
+        (site.get('ownerUid', '') is string && site.get('ownerUid', '') == request.auth.uid) ||
+        (site.get('ownerEmail', '') is string && site.get('ownerEmail', '').lower() == email())
+      );
+    }
+
+    function canReadSite(site) {
+      return siteIsLive(site) || isOwner(site) || isAdmin();
+    }
+
+    // Campos que o cliente pode alterar no próprio site.
+    function onlyOwnerEditable(diff) {
+      return diff.affectedKeys().hasOnly([
+        'content', 'palette', 'whatsapp', 'businessName', 'updatedAt',
+        'lastEditedBy', 'lastEditedAt', 'status', 'subscription'
+      ]);
+    }
+
+    // Renovação: cliente só pode marcar como ativo com vencimento de até ~31 dias.
+    function renewalLooksValid(data) {
+      return data.status == 'active'
+        && data.get('subscription', null) is map
+        && data.get('subscription', {}).get('nextPaymentDate', null) is timestamp
+        && data.get('subscription', {}).get('nextPaymentDate', null) >= request.time
+        && data.get('subscription', {}).get('nextPaymentDate', null) <= request.time + duration.value(32, 'd');
+    }
+
+    /* ---------------- Configuração pública ---------------- */
+    match /public/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    /* ---------------- Credenciais privadas ---------------- */
+    match /private/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    /* ---------------- Administradores ---------------- */
+    match /admins/{uid} {
+      allow read, write: if isAdmin();
+    }
+
+    /* ---------------- Perfil do cliente ---------------- */
+    match /businesses/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow delete: if isAdmin();
+    }
+
+    /* ---------------- Sites ---------------- */
+    match /sites/{siteId} {
+      allow read: if canReadSite(resource.data);
+
+      // Cliente cria rascunho para si mesmo (site só entra no ar após pagar).
+      allow create: if isAdmin() || (
+        signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && (request.resource.data.ownerEmail == email() || request.resource.data.ownerEmail == '')
+        && request.resource.data.status == 'pending'
+        && request.resource.data.blockedByAdmin != true
+        && !('nextPaymentDate' in request.resource.data.subscription)
+      );
+
+      allow delete: if isAdmin();
+
+      allow update: if isAdmin() || (
+        signedIn() && isOwner(resource.data) && (
+          // "Assumir" site criado pelo administrador com o mesmo e-mail.
+          (
+            request.resource.data.ownerUid == request.auth.uid
+            && resource.data.ownerUid == ''
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerUid', 'updatedAt'])
+          ) ||
+          (
+            onlyOwnerEditable(request.resource.data.diff(resource.data))
+            && request.resource.data.ownerUid == resource.data.ownerUid
+            && request.resource.data.ownerEmail == resource.data.ownerEmail
+            && request.resource.data.get('blockedByAdmin', false) == resource.data.get('blockedByAdmin', false)
+            && request.resource.data.get('graceDays', 0) == resource.data.get('graceDays', 0)
+            && request.resource.data.get('adminNote', '') == resource.data.get('adminNote', '')
+            && request.resource.data.get('createdBy', 'client') == resource.data.get('createdBy', 'client')
+            && (
+              (
+                renewalLooksValid(request.resource.data)
+                && request.resource.data.get('subscription', {}).get('amount', 0) <= 1000
+              ) ||
+              (
+                request.resource.data.status == resource.data.status
+                && request.resource.data.subscription.nextPaymentDate == resource.data.subscription.get('nextPaymentDate', null)
+              )
+            )
+          )
+        )
+      );
+
+      /* Imagens em base64 do site */
+      match /images/{key} {
+        allow read: if canReadSite(get(/databases/$(database)/documents/sites/$(siteId)).data);
+        allow write: if isAdmin() || (
+          signedIn()
+          && canReadSite(get(/databases/$(database)/documents/sites/$(siteId)).data)
+          && isOwner(get(/databases/$(database)/documents/sites/$(siteId)).data)
+        );
+      }
+    }
+
+    /* ---------------- Pagamentos ---------------- */
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          resource.data.ownerUid == request.auth.uid
+          || resource.data.ownerEmail == email()
+        )
+      );
+      allow create: if isAdmin() || (
+        signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status in ['approved', 'pending', 'rejected']
+        && request.resource.data.amount is number
+        && request.resource.data.amount <= 1000
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    /* Demais coleções: bloqueadas */
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
