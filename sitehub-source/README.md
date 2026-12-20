@@ -2,7 +2,7 @@
 
 Vitrine de sites prontos por nicho, com painel do cliente, painel exclusivo do administrador e assinatura mensal de **R$ 99 por site**, cobrada no próprio site via Mercado Pago (cartão, débito automático mensal, cancelamento a qualquer momento).
 
-Tudo roda 100% no Firebase (Authentication + Firestore). Não há servidor, tRPC nem banco SQL: o site é um SPA estático (React 19 + Vite 7 + Tailwind 4).
+Autenticação e dados rodam no Firebase (Authentication + Firestore). A interface é um SPA estático (React 19 + Vite 7 + Tailwind 4), sem tRPC nem banco SQL. Uma função serverless mínima da Vercel (`api/mercadopago.ts`) faz o proxy same-origin das chamadas privadas do Mercado Pago para contornar o bloqueio de preflight CORS; ela valida a sessão Firebase e restringe o acesso ao administrador.
 
 ## Como funciona
 
@@ -50,6 +50,6 @@ pnpm check          # type-check
 pnpm build:static   # gera dist/public
 ```
 
-Hospedagem com `firebase deploy --only hosting,firestore:rules` (veja `firebase.json`) ou qualquer hosting estático com fallback para `index.html` (`vercel.json` incluído).
+Hospedagem recomendada: Vercel, com **Root Directory** apontando para `sitehub-source` (a pasta que contém `package.json`, `vercel.json` e `api/mercadopago.ts`). A Vercel publica automaticamente a função `/api/mercadopago` junto com o frontend. Essa rota não exige variável de ambiente: usa a sessão Firebase do admin e as credenciais MP já salvas em `private/mercadopago`. Hospedagem estática pura, incluindo Firebase Hosting sem uma Cloud Function equivalente, não atende o proxy MP.
 
 Configuração do Firebase e do Mercado Pago: veja [FIREBASE_SETUP.md](FIREBASE_SETUP.md).
