@@ -1,21 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { AlertTriangle, BriefcaseBusiness, CreditCard, Gauge, Globe, Loader2, LogOut, RefreshCw, Settings2, ShieldCheck } from "lucide-react";
+import { AlertTriangle, BriefcaseBusiness, CreditCard, Gauge, Globe, Loader2, LogOut, RefreshCw, Settings2, ShieldCheck, TicketPercent } from "lucide-react";
 import { useFirebaseAuth } from "@/contexts/FirebaseAuthContext";
 import { ADMIN_EMAILS, computeStatus } from "@/lib/db";
 import { AdminDataProvider, useAdminData } from "@/components/admin/AdminData";
 import { SitesManager } from "@/components/admin/SiteManager";
 import { MercadoPagoPanel, OverviewPanel, PaymentsPanel, SettingsPanel } from "@/components/admin/tabs";
+import { PromoTokensPanel } from "@/components/admin/PromoTokensPanel";
 import { Wordmark } from "@/components/Brand";
 import { cn } from "@/lib/utils";
 import { fmtDateTime } from "@/lib/format";
 
-type Tab = "overview" | "sites" | "payments" | "mp" | "settings";
+type Tab = "overview" | "sites" | "payments" | "promos" | "mp" | "settings";
 
 const TABS: { key: Tab; label: string; icon: typeof Gauge }[] = [
   { key: "overview", label: "Visão geral", icon: Gauge },
   { key: "sites", label: "Sites", icon: Globe },
   { key: "payments", label: "Pagamentos", icon: CreditCard },
+  { key: "promos", label: "Tokens", icon: TicketPercent },
   { key: "mp", label: "Mercado Pago", icon: ShieldCheck },
   { key: "settings", label: "Ajustes", icon: Settings2 },
 ];
@@ -152,6 +154,7 @@ function Shell({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
           {tab === "overview" && <OverviewPanel />}
           {tab === "sites" && <SitesManager />}
           {tab === "payments" && <PaymentsPanel />}
+          {tab === "promos" && <PromoTokensPanel />}
           {tab === "mp" && <MercadoPagoPanel />}
           {tab === "settings" && <SettingsPanel />}
         </div>

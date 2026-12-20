@@ -347,6 +347,7 @@ function SiteCard({ site, index, isAdmin }: { site: Site; index: number; isAdmin
   const thumbContent = stripUploadedImages(site.content);
   const link = `${window.location.origin}/s/${site.id}`;
   const canCancel = live && !site.subscription?.cancelRequestedAt && !!site.subscription?.nextPaymentDate;
+  const pixRenewalDue = live && site.subscription?.paymentMethod === "pix" && !!site.subscription?.nextPaymentDate && site.subscription.nextPaymentDate.getTime() <= Date.now() + 5 * 86400000;
 
   const copy = async () => {
     await navigator.clipboard.writeText(link).catch(() => undefined);
@@ -407,6 +408,11 @@ function SiteCard({ site, index, isAdmin }: { site: Site; index: number; isAdmin
             </Link>
           )}
         </div>
+        {pixRenewalDue && (
+          <Link href={`/pagamento/${site.id}`} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-emerald-700 px-4 py-2.5 text-[13px] font-semibold text-white">
+            <CreditCard className="size-3.5" /> Renovar mensalidade com Pix
+          </Link>
+        )}
         <div className="mt-2 grid grid-cols-2 gap-2">
           <button onClick={copy} className="inline-flex items-center justify-center gap-1.5 rounded-full border border-ink/10 px-3 py-2 text-[12.5px] font-medium text-stone hover:text-ink">
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} Link
