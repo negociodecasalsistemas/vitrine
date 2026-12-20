@@ -1,16 +1,10 @@
-import { useEffect, useState } from "react";
-import { getSettings } from "@/config";
+import { usePublicConfig } from "@/contexts/PublicConfigContext";
 
 export function Wordmark({ className = "" }: { className?: string }) {
-  const [name, setName] = useState(getSettings().brandName);
-  useEffect(() => {
-    const upd = () => setName(getSettings().brandName);
-    window.addEventListener("vitrine:settings-changed", upd);
-    return () => window.removeEventListener("vitrine:settings-changed", upd);
-  }, []);
+  const { config } = usePublicConfig();
   return (
-    <span className={`inline-flex items-baseline gap-0.5 ${className}`}>
-      <span className="font-display text-[28px] italic leading-none tracking-tight">{name}</span>
+    <span className={`inline-flex shrink-0 items-baseline gap-0.5 whitespace-nowrap ${className}`}>
+      <span className="font-display text-[23px] italic leading-none tracking-tight sm:text-[28px]">{config.brandName || "Vitrion Sites"}</span>
       <span className="mb-0.5 size-2.5 rounded-full bg-lime ring-1 ring-ink/80" />
     </span>
   );
