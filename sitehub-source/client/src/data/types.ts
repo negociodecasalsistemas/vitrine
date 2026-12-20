@@ -145,4 +145,4 @@ export const unsplash = (id: string, w = 1600) =>
 
 /** Aceita id do Unsplash ou uma URL completa de imagem. */
 export const imageUrl = (src: string, w = 1600) =>
-  /^https?:\/\//.test(src) ? src : unsplash(src, w);
+  /^(https?:|data:|blob:)/.test(src ?? "") ? src : unsplash(src, w);
