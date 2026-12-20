@@ -1,416 +1,555 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "wouter";
-import { ArrowLeft, Check, ExternalLink, Eye, ImageIcon, Loader2, Lock, RotateCcw, Save, Smartphone } from "lucide-react";
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Check,
+  Contact,
+  ExternalLink,
+  Eye,
+  GalleryHorizontalEnd,
+  Hash,
+  Home,
+  Layers,
+  Loader2,
+  Megaphone,
+  Monitor,
+  Palette as PaletteIcon,
+  PanelsTopLeft,
+  Quote,
+  Save,
+  ShieldAlert,
+  Smartphone,
+  Sparkles,
+  Star,
+  Tag,
+  Route,
+  EyeOff,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
-import { trpc } from "@/lib/trpc";
-import { useAuth } from "@/_core/hooks/useAuth";
-import { goLogin } from "@/lib/login";
+import { useFirebaseAuth } from "@/contexts/FirebaseAuthContext";
+import { subscribeSite, subscribeSiteImages, saveSiteContent, computeStatus, type Site } from "@/lib/db";
 import { nicheBySlug } from "@/data/niches";
-import { isPaletteId, paletteById, type Palette } from "@/data/palettes";
+import { isPaletteId, paletteById } from "@/data/palettes";
 import type { PaletteId } from "@/data/types";
-import { portfolioImages } from "@/data/portfolioPool";
-import { imageUrl, type Niche } from "@/data/types";
-import DemoThumb from "@/components/DemoThumb";
-import PalettePicker from "@/components/PalettePicker";
-import { Wordmark } from "@/components/Brand";
-import type { SiteContent } from "@shared/siteContent";
+import { assetResolver, type SiteContent } from "@shared/siteContent";
+import { cleanContent, draftFromNiche, referencedAssets } from "@/lib/siteDraft";
+import { sitePath } from "@/lib/siteRoutes";
+import { cn } from "@/lib/utils";
+import DemoSite from "@/components/demo/DemoSite";
+import { StatusPill } from "@/components/panel";
 import NotFound from "./NotFound";
+import {
+  AppearancePanel,
+  ContactPanel,
+  CtaPanel,
+  FaqPanel,
+  GalleryPanel,
+  GeneralPanel,
+  HeroPanel,
+  OfferingsPanel,
+  PortfolioPanel,
+  ServicesPanel,
+  StatsPanel,
+  StepsPanel,
+  WhyPanel,
+  TestimonialsPanel,
+  VisibilityPanel,
+  type DraftProps,
+} from "@/components/editor/panels";
+import type { AssetDraft } from "@/components/editor/ImagePicker";
 
-type Form = {
-  brandName: string;
-  slogan: string;
-  heroTitle: string;
-  heroHighlight: string;
-  heroSubtitle: string;
-  heroCta: string;
-  whatsapp: string;
-  city: string;
-  address: string;
-  hours: string;
-  heroImage: string;
-  portfolio: string[];
-  services: { title: string; desc: string; meta: string }[];
-};
+type TabKey = "general" | "hero" | "stats" | "services" | "offerings" | "why" | "steps" | "gallery" | "portfolio" | "testimonials" | "faq" | "cta" | "contact" | "appearance" | "visibility";
 
-const digits = (v: string) => v.replace(/\D/g, "");
-const MAX_SERVICES = 6;
+const TABS: { key: TabKey; label: string; icon: typeof Home; group: "Conteúdo" | "Design" }[] = [
+  { key: "general", label: "Marca e contato", icon: Sparkles, group: "Conteúdo" },
+  { key: "hero", label: "Primeira tela", icon: Home, group: "Conteúdo" },
+  { key: "stats", label: "Números", icon: Hash, group: "Conteúdo" },
+  { key: "services", label: "Serviços", icon: Layers, group: "Conteúdo" },
+  { key: "offerings", label: "Valores / Produtos", icon: Tag, group: "Conteúdo" },
+  { key: "why", label: "Sobre", icon: BadgeCheck, group: "Conteúdo" },
+  { key: "steps", label: "Como funciona", icon: Route, group: "Conteúdo" },
+  { key: "gallery", label: "Galeria", icon: GalleryHorizontalEnd, group: "Conteúdo" },
+  { key: "portfolio", label: "Portfólio", icon: PanelsTopLeft, group: "Conteúdo" },
+  { key: "testimonials", label: "Depoimentos", icon: Quote, group: "Conteúdo" },
+  { key: "faq", label: "Dúvidas", icon: Star, group: "Conteúdo" },
+  { key: "cta", label: "Chamada final", icon: Megaphone, group: "Conteúdo" },
+  { key: "contact", label: "Endereço", icon: Contact, group: "Conteúdo" },
+  { key: "appearance", label: "Cor e logo", icon: PaletteIcon, group: "Design" },
+  { key: "visibility", label: "Seções visíveis", icon: EyeOff, group: "Design" },
+];
 
-function initialForm(niche: Niche, content: SiteContent, whatsapp: string): Form {
-  return {
-    brandName: content.brandName ?? niche.brand.name,
-    slogan: content.slogan ?? niche.brand.slogan,
-    heroTitle: content.heroTitle ?? niche.hero.title,
-    heroHighlight: content.heroHighlight ?? niche.hero.highlight,
-    heroSubtitle: content.heroSubtitle ?? niche.hero.subtitle,
-    heroCta: content.heroCta ?? niche.hero.cta,
-    whatsapp,
-    city: content.city ?? niche.contact.city,
-    address: content.address ?? niche.contact.address,
-    hours: content.hours ?? niche.contact.hours,
-    heroImage: content.heroImage ?? niche.image,
-    portfolio: (content.portfolio?.length ? content.portfolio : portfolioImages(niche)).slice(0, 8),
-    services: niche.services.slice(0, MAX_SERVICES).map((s, i) => ({
-      title: content.services?.[i]?.title ?? s.title,
-      desc: content.services?.[i]?.desc ?? s.desc,
-      meta: content.services?.[i]?.meta ?? s.meta ?? "",
-    })),
-  };
-}
-
-function toContent(f: Form): SiteContent {
-  return {
-    brandName: f.brandName,
-    slogan: f.slogan,
-    heroTitle: f.heroTitle,
-    heroHighlight: f.heroHighlight,
-    heroSubtitle: f.heroSubtitle,
-    heroCta: f.heroCta,
-    whatsapp: digits(f.whatsapp),
-    city: f.city,
-    address: f.address,
-    hours: f.hours,
-    heroImage: f.heroImage,
-    portfolio: f.portfolio.filter(Boolean),
-    services: f.services.map(s => ({ title: s.title, desc: s.desc, meta: s.meta || undefined })),
-  };
+function setByPath(obj: any, path: string, value: unknown) {
+  const keys = path.split(".");
+  const clone = structuredClone(obj);
+  let cur = clone;
+  keys.slice(0, -1).forEach(k => {
+    if (cur[k] === undefined || cur[k] === null) cur[k] = {};
+    cur = cur[k];
+  });
+  cur[keys[keys.length - 1]] = value;
+  return clone;
 }
 
 export default function Editor() {
   const { id = "" } = useParams<{ id: string }>();
-  const { user, loading: authLoading } = useAuth();
-  const query = trpc.sites.get.useQuery({ id }, { enabled: !!user, retry: false });
-  const niche = query.data ? nicheBySlug(query.data.nicheSlug) : undefined;
+  const { user, isAdmin, loading: authLoading } = useFirebaseAuth();
+  const [site, setSite] = useState<Site | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [images, setImages] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<SiteContent | null>(null);
+  const [assets, setAssets] = useState<Record<string, AssetDraft | null>>({});
+  const [palette, setPalette] = useState<PaletteId>("azul");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [tab, setTab] = useState<TabKey>("general");
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const initialized = useRef(false);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
-    document.title = "Editar site";
-  }, []);
+    document.title = "Editar site · Vitrion Sites";
+    return subscribeSite(id, s => {
+      setSite(s);
+      setLoaded(true);
+    });
+  }, [id]);
 
-  if (authLoading || (user && query.isLoading)) {
+  useEffect(() => {
+    if (!site) return;
+    return subscribeSiteImages(site.id, setImages);
+  }, [site?.id]);
+
+  const niche = site ? nicheBySlug(site.nicheSlug) : undefined;
+  const isOwner = !!site && !!user && (site.ownerUid === user.uid || (!!user.email && site.ownerEmail === user.email.toLowerCase()));
+  const allowed = isOwner || isAdmin;
+
+  // Inicializa o rascunho uma única vez
+  useEffect(() => {
+    if (!site || !niche || initialized.current) return;
+    initialized.current = true;
+    setDraft(draftFromNiche(niche, site.content));
+    setPalette(isPaletteId(site.palette) ? site.palette : niche.defaultColor);
+    setWhatsapp(site.whatsapp || site.content?.contact?.whatsapp || "");
+  }, [site?.id, niche?.slug]);
+
+  const previewAssets = useMemo(() => {
+    const out: Record<string, string> = { ...images };
+    for (const [k, v] of Object.entries(assets)) {
+      if (v) out[k] = v.data;
+      else delete out[k];
+    }
+    return out;
+  }, [images, assets]);
+  const resolve = useMemo(() => assetResolver(previewAssets), [previewAssets]);
+
+  const suggestions = useMemo(() => (niche ? Array.from(new Set([niche.image, ...niche.gallery, ...(niche.portfolio ?? [])])).filter(Boolean) : []), [niche?.slug]);
+
+  const markDirty = useCallback(() => setDirty(true), []);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty]);
+
+  const update = useCallback(
+    (patch: Partial<SiteContent>) => {
+      setDraft(d => (d ? { ...d, ...patch } : d));
+      markDirty();
+    },
+    [markDirty],
+  );
+
+  const setImage = useCallback(
+    (path: string, ref: string | undefined, asset?: AssetDraft) => {
+      setDraft(d => {
+        if (!d) return d;
+        const next = setByPath(d, path, ref) as SiteContent;
+        if (path === "gallery" || path.startsWith("gallery.")) {
+          // remoção de foto da galeria
+          const m = /^gallery\.(\d+)$/.exec(path);
+          if (m && ref === undefined) next.gallery = (next.gallery ?? []).filter((_, i) => i !== Number(m[1]));
+        }
+        if (path.startsWith("portfolio.images.") && ref === undefined) {
+          const m = /^portfolio\.images\.(\d+)$/.exec(path);
+          if (m) next.portfolio = { ...next.portfolio, images: (next.portfolio?.images ?? []).filter((_, i) => i !== Number(m[1])) };
+        }
+        return next;
+      });
+      if (asset) setAssets(a => ({ ...a, [asset.key]: asset }));
+      markDirty();
+    },
+    [markDirty],
+  );
+
+  const save = useCallback(async () => {
+    if (!site || !draft || saving) return;
+    setSaving(true);
+    try {
+      const content = cleanContent(draft);
+      const referenced = referencedAssets(content);
+      const out: Record<string, string | null> = {};
+      for (const [k, v] of Object.entries(assets)) {
+        if (v && referenced.has(k)) out[k] = v.data;
+        else if (!referenced.has(k)) out[k] = null;
+      }
+      for (const k of Object.keys(images)) {
+        if (!referenced.has(k) && !(k in out)) out[k] = null;
+      }
+      await saveSiteContent(
+        site.id,
+        { palette, whatsapp, businessName: content.brandName, content },
+        out,
+        isAdmin && !isOwner ? "admin" : "owner",
+      );
+      setAssets(a => {
+        const next = { ...a };
+        Object.keys(next).forEach(k => {
+          if (next[k]) delete next[k];
+        });
+        return next;
+      });
+      setDirty(false);
+      setSavedAt(new Date());
+      toast.success("Alterações publicadas!");
+    } catch (err) {
+      console.error(err);
+      const msg = (err as { code?: string })?.code === "permission-denied" ? "Sem permissão para salvar. Entre com a conta dona do site." : "Não foi possível salvar agora. Tente novamente.";
+      toast.error(msg);
+    } finally {
+      setSaving(false);
+    }
+  }, [site, draft, saving, assets, images, palette, whatsapp, isAdmin, isOwner]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void save();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [save]);
+
+  if (!loaded || authLoading)
     return (
       <div className="grid min-h-screen place-items-center bg-paper">
         <Loader2 className="size-7 animate-spin text-stone" />
       </div>
     );
-  }
+  if (!site) return <NotFound />;
+  if (!niche) return <NotFound />;
 
-  if (!user) {
+  if (!allowed) {
     return (
-      <Shell>
-        <div className="mx-auto max-w-lg py-24 text-center">
-          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-ink text-paper">
-            <Lock className="size-6" />
-          </span>
-          <h1 className="mt-6 font-display text-[42px] leading-none">Área exclusiva do cliente</h1>
-          <p className="mt-4 text-[16px] text-stone">Entre com a conta usada na compra para editar este site.</p>
-          <button onClick={() => goLogin(`/painel/${id}`)} className="mt-7 rounded-full bg-ink px-6 py-3.5 text-[15px] font-semibold text-paper">
+      <div className="grid min-h-screen place-items-center bg-paper paper-grid px-5 text-center">
+        <div className="max-w-md">
+          <ShieldAlert className="mx-auto size-7" />
+          <h1 className="mt-4 font-display text-[40px] leading-none">Editor protegido</h1>
+          <p className="mt-3 text-stone">Entre com a conta dona deste site para editar.</p>
+          <Link href={`/meu-negocio?voltar=${encodeURIComponent(`/painel/${site.id}`)}`} className="mt-6 inline-block rounded-full bg-ink px-5 py-3 text-[14px] font-semibold text-paper">
             Entrar
-          </button>
-        </div>
-      </Shell>
-    );
-  }
-
-  if (query.error || !query.data || !niche) return <NotFound />;
-
-  if (!query.data.isOwner) {
-    return (
-      <Shell>
-        <div className="mx-auto max-w-lg py-24 text-center">
-          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-ink text-paper">
-            <Lock className="size-6" />
-          </span>
-          <h1 className="mt-6 font-display text-[42px] leading-none">Acesso restrito</h1>
-          <p className="mt-4 text-[16px] text-stone">
-            O painel de administração deste site é visível apenas para a conta que fez a compra.
-          </p>
-          <Link href="/painel" className="mt-7 inline-block rounded-full bg-ink px-6 py-3.5 text-[15px] font-semibold text-paper">
-            Ir para os meus sites
           </Link>
         </div>
-      </Shell>
-    );
-  }
-
-  return <EditorForm key={query.data.id + String(query.data.updatedAt)} site={query.data} niche={niche} />;
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-screen bg-paper paper-grid">
-      <header className="border-b border-ink/10 bg-paper/80 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-5">
-          <Link href="/">
-            <Wordmark />
-          </Link>
-          <Link href="/painel" className="inline-flex items-center gap-2 text-[14px] font-medium text-stone hover:text-ink">
-            <ArrowLeft className="size-4" /> Meus sites
-          </Link>
-        </div>
-      </header>
-      {children}
-    </div>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  placeholder,
-  multiline,
-  hint,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  multiline?: boolean;
-  hint?: string;
-}) {
-  const cls =
-    "w-full rounded-2xl border border-ink/10 bg-white px-4 py-3 text-[14.5px] outline-none transition focus:border-ink";
-  return (
-    <label className="grid gap-1.5">
-      <span className="text-[12.5px] font-medium text-stone">{label}</span>
-      {multiline ? (
-        <textarea value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} rows={3} className={cls} />
-      ) : (
-        <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} className={cls} />
-      )}
-      {hint && <span className="text-[11.5px] text-stone/80">{hint}</span>}
-    </label>
-  );
-}
-
-function Section({ title, desc, children }: { title: string; desc?: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-[26px] border border-ink/10 bg-paper/60 p-6">
-      <h2 className="font-display text-[26px] leading-none">{title}</h2>
-      {desc && <p className="mt-2 text-[13.5px] text-stone">{desc}</p>}
-      <div className="mt-5 grid gap-4">{children}</div>
-    </section>
-  );
-}
-
-function ImagePicker({
-  label,
-  value,
-  onChange,
-  suggestions,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  suggestions: string[];
-}) {
-  return (
-    <div className="grid gap-2.5">
-      <span className="text-[12.5px] font-medium text-stone">{label}</span>
-      <div className="flex gap-3">
-        <div className="size-16 shrink-0 overflow-hidden rounded-xl bg-white ring-1 ring-ink/10">
-          {value ? <img src={imageUrl(value, 200)} alt="" className="size-full object-cover" /> : null}
-        </div>
-        <input
-          value={value}
-          onChange={e => onChange(e.target.value)}
-          placeholder="Cole o link da imagem (URL)"
-          className="min-w-0 flex-1 rounded-2xl border border-ink/10 bg-white px-4 text-[13.5px] outline-none focus:border-ink"
-        />
       </div>
-      <div className="no-scrollbar flex gap-2 overflow-x-auto">
-        {suggestions.map(s => (
-          <button
-            type="button"
-            key={s}
-            onClick={() => onChange(s)}
-            className={`relative size-14 shrink-0 overflow-hidden rounded-lg ring-2 transition ${s === value ? "ring-ink" : "ring-transparent hover:ring-ink/30"}`}
+    );
+  }
+
+  const paletteObj = paletteById(palette);
+  const status = computeStatus(site);
+  const availableTabs = TABS.filter(t => t.key !== "offerings" || !!niche.offerings);
+  const props: DraftProps = {
+    d: draft ?? {},
+    update,
+    niche,
+    resolve,
+    setImage,
+    whatsapp,
+    setWhatsapp: v => {
+      setWhatsapp(v);
+      markDirty();
+    },
+    palette,
+    setPalette: v => {
+      setPalette(v);
+      markDirty();
+    },
+    suggestions,
+  };
+
+  const Panel = () =>
+    !draft ? null : (
+      <>
+        {tab === "general" && <GeneralPanel {...props} />}
+        {tab === "hero" && <HeroPanel {...props} />}
+        {tab === "stats" && <StatsPanel {...props} />}
+        {tab === "services" && <ServicesPanel {...props} />}
+        {tab === "offerings" && <OfferingsPanel {...props} />}
+        {tab === "why" && <WhyPanel {...props} />}
+        {tab === "steps" && <StepsPanel {...props} />}
+        {tab === "gallery" && <GalleryPanel {...props} />}
+        {tab === "portfolio" && <PortfolioPanel {...props} />}
+        {tab === "testimonials" && <TestimonialsPanel {...props} />}
+        {tab === "faq" && <FaqPanel {...props} />}
+        {tab === "cta" && <CtaPanel {...props} />}
+        {tab === "contact" && <ContactPanel {...props} />}
+        {tab === "appearance" && <AppearancePanel {...props} />}
+        {tab === "visibility" && <VisibilityPanel {...props} />}
+      </>
+    );
+
+  const currentTab = availableTabs.find(t => t.key === tab) ?? availableTabs[0];
+
+  return (
+    <div className="min-h-screen bg-paper text-ink">
+      {/* Cabeçalho */}
+      <header className="sticky top-0 z-40 border-b border-ink/10 bg-paper/90 backdrop-blur-xl">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-3 sm:h-16 sm:px-6">
+          <Link
+            href={isAdmin && !isOwner ? "/admin" : "/meu-negocio"}
+            onClick={e => {
+              if (dirty && !confirm("Sair sem salvar as alterações?")) e.preventDefault();
+            }}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-2 text-[13px] font-medium text-stone hover:text-ink"
           >
-            <img src={imageUrl(s, 200)} alt="" className="size-full object-cover" loading="lazy" />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function EditorForm({
-  site,
-  niche,
-}: {
-  site: { id: string; palette: string; whatsapp: string; content: SiteContent };
-  niche: Niche;
-}) {
-  const utils = trpc.useUtils();
-  const [palette, setPalette] = useState<PaletteId>(isPaletteId(site.palette) ? site.palette : niche.defaultColor);
-  const [form, setForm] = useState<Form>(() => initialForm(niche, site.content ?? {}, site.whatsapp));
-  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
-  const update = trpc.sites.update.useMutation();
-
-  const set = <K extends keyof Form>(key: K, v: Form[K]) => setForm(f => ({ ...f, [key]: v }));
-
-  const draft = useMemo(() => toContent(form), [form]);
-  const pal: Palette = paletteById(palette);
-  const waValid = digits(form.whatsapp).length >= 10 && digits(form.whatsapp).length <= 15;
-
-  const save = async () => {
-    if (!waValid) return toast.error("Informe um WhatsApp válido com DDD (só números)");
-    try {
-      await update.mutateAsync({ id: site.id, palette, whatsapp: digits(form.whatsapp), content: draft });
-      await Promise.all([utils.sites.get.invalidate({ id: site.id }), utils.sites.mine.invalidate()]);
-      toast.success("Alterações salvas e publicadas no seu link");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível salvar");
-    }
-  };
-
-  const restore = () => {
-    setForm(initialForm(niche, {}, site.whatsapp));
-    toast("Campos restaurados para o modelo original. Clique em Salvar para publicar.");
-  };
-
-  const pool = portfolioImages(niche);
-  const heroSuggestions = Array.from(new Set([niche.image, ...niche.gallery, ...pool]));
-
-  return (
-    <div className="min-h-screen bg-paper">
-      <header className="sticky top-0 z-50 border-b border-ink/10 bg-paper/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-4 sm:px-6">
-          <Link href="/painel" className="inline-flex items-center gap-2 rounded-full px-2 py-1.5 text-[14px] font-medium hover:bg-ink/5">
-            <ArrowLeft className="size-4" /> <span className="hidden sm:inline">Meus sites</span>
+            <ArrowLeft className="size-4" />
+            <span className="hidden sm:inline">{isAdmin && !isOwner ? "Painel Vitrion" : "Meu painel"}</span>
           </Link>
-          <div className="hidden h-6 w-px bg-ink/10 sm:block" />
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-stone">Painel · exclusivo da sua conta</div>
-            <div className="truncate text-[15px] font-semibold leading-tight">Editar {form.brandName}</div>
+          <div className="min-w-0 flex-1 border-l border-ink/10 pl-3">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-[14px] font-semibold">{draft?.brandName || site.businessName || niche.brand.name}</span>
+              <StatusPill status={status} className="hidden sm:inline-flex" />
+            </div>
+            <div className="truncate text-[11.5px] text-stone">
+              {niche.name} · {paletteObj.label}
+              {isAdmin && !isOwner && <span className="ml-1 font-semibold text-red-700">· modo administrador</span>}
+            </div>
           </div>
-          <button
-            onClick={restore}
-            className="hidden items-center gap-2 rounded-full border border-ink/15 bg-white px-4 py-2 text-[13.5px] font-medium sm:inline-flex"
-          >
-            <RotateCcw className="size-3.5" /> Restaurar modelo
-          </button>
-          <a
-            href={`/s/${site.id}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-4 py-2 text-[13.5px] font-medium"
-          >
-            <ExternalLink className="size-3.5" /> <span className="hidden sm:inline">Ver</span>
+          <a href={`/s/${site.id}`} target="_blank" rel="noreferrer" className="hidden items-center gap-1.5 rounded-full border border-ink/15 bg-white px-3.5 py-2 text-[12.5px] font-semibold md:inline-flex">
+            <ExternalLink className="size-3.5" /> Ver site
           </a>
+          <button onClick={() => setPreviewOpen(true)} className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-3.5 py-2 text-[12.5px] font-semibold xl:hidden">
+            <Eye className="size-3.5" /> Prévia
+          </button>
           <button
-            onClick={save}
-            disabled={update.isPending}
-            className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-[14px] font-semibold text-paper transition hover:bg-ink/85 disabled:opacity-60"
+            onClick={() => void save()}
+            disabled={saving || !dirty}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-semibold transition sm:px-5",
+              dirty ? "bg-ink text-paper shadow-lg" : "bg-ink/10 text-stone",
+            )}
           >
-            {update.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-            Salvar
+            {saving ? <Loader2 className="size-4 animate-spin" /> : dirty ? <Save className="size-4" /> : <Check className="size-4" />}
+            <span className="hidden sm:inline">{saving ? "Salvando..." : dirty ? "Publicar" : savedAt ? "Publicado" : "Salvar"}</span>
           </button>
         </div>
+        {/* Abas (mobile): faixa horizontal */}
+        <nav className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-2.5 lg:hidden">
+          {availableTabs.map(t => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition",
+                t.key === currentTab.key ? "bg-ink text-paper" : "bg-white text-stone ring-1 ring-ink/10",
+              )}
+            >
+              <t.icon className="size-3.5" /> {t.label}
+            </button>
+          ))}
+        </nav>
       </header>
 
-      <main className="mx-auto grid max-w-[1440px] gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <div className="grid gap-5">
-          <Section title="Cor" desc="A paleta é aplicada em todo o site.">
-            <PalettePicker value={palette} onChange={setPalette} showLabels />
-          </Section>
-
-          <Section title="Contato" desc="O WhatsApp aparece em todos os botões do site.">
-            <Field label="WhatsApp (só números, com DDD e país se precisar)" value={form.whatsapp} onChange={v => set("whatsapp", v)} placeholder="5511999999999" />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Cidade" value={form.city} onChange={v => set("city", v)} />
-              <Field label="Horário de atendimento" value={form.hours} onChange={v => set("hours", v)} />
-            </div>
-            <Field label="Endereço" value={form.address} onChange={v => set("address", v)} />
-          </Section>
-
-          <Section title="Marca">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Nome do negócio" value={form.brandName} onChange={v => set("brandName", v)} />
-              <Field label="Slogan" value={form.slogan} onChange={v => set("slogan", v)} />
-            </div>
-          </Section>
-
-          <Section title="Página inicial" desc="O primeiro texto que o visitante vê.">
-            <Field label="Título" value={form.heroTitle} onChange={v => set("heroTitle", v)} />
-            <Field label="Destaque (em itálico)" value={form.heroHighlight} onChange={v => set("heroHighlight", v)} />
-            <Field label="Subtítulo" value={form.heroSubtitle} onChange={v => set("heroSubtitle", v)} multiline />
-            <Field label="Texto do botão principal" value={form.heroCta} onChange={v => set("heroCta", v)} />
-            <ImagePicker label="Imagem principal" value={form.heroImage} onChange={v => set("heroImage", v)} suggestions={heroSuggestions} />
-          </Section>
-
-          <Section title="Serviços" desc="Até 6 serviços ou soluções em destaque.">
-            {form.services.map((s, i) => (
-              <div key={i} className="grid gap-3 rounded-2xl border border-ink/10 bg-white p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-stone">Serviço {i + 1}</span>
-                </div>
-                <Field label="Título" value={s.title} onChange={v => setForm(f => ({ ...f, services: f.services.map((x, k) => (k === i ? { ...x, title: v } : x)) }))} />
-                <Field label="Descrição" value={s.desc} onChange={v => setForm(f => ({ ...f, services: f.services.map((x, k) => (k === i ? { ...x, desc: v } : x)) }))} multiline />
-                <Field label="Etiqueta (opcional, ex.: a partir de R$ 150)" value={s.meta} onChange={v => setForm(f => ({ ...f, services: f.services.map((x, k) => (k === i ? { ...x, meta: v } : x)) }))} />
+      <div className="mx-auto grid max-w-[1600px] lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[230px_minmax(0,1fr)_minmax(380px,620px)]">
+        {/* Navegação (desktop) */}
+        <aside className="hidden border-r border-ink/10 px-4 py-6 lg:block">
+          <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pb-6">
+            {(["Conteúdo", "Design"] as const).map(group => (
+              <div key={group} className="mb-5">
+                <div className="mb-1.5 px-2 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-stone">{group}</div>
+                {availableTabs
+                  .filter(t => t.group === group)
+                  .map(t => (
+                    <button
+                      key={t.key}
+                      onClick={() => setTab(t.key)}
+                      className={cn(
+                        "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13.5px] transition",
+                        t.key === currentTab.key ? "bg-white font-semibold shadow-sm ring-1 ring-ink/10" : "text-stone hover:bg-white/60 hover:text-ink",
+                      )}
+                    >
+                      <t.icon className="size-4" /> {t.label}
+                    </button>
+                  ))}
               </div>
             ))}
-          </Section>
-
-          <Section title="Portfólio" desc="As imagens que desfilam em movimento no seu site. Clique em uma sugestão para trocar.">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              {form.portfolio.map((img, i) => (
-                <ImagePicker
-                  key={i}
-                  label={`Imagem ${i + 1}`}
-                  value={img}
-                  onChange={v => setForm(f => ({ ...f, portfolio: f.portfolio.map((x, k) => (k === i ? v : x)) }))}
-                  suggestions={pool.slice(0, 6)}
-                />
-              ))}
+            <div className="rounded-2xl bg-ink p-4 text-paper">
+              <p className="text-[12.5px] font-semibold">Dica</p>
+              <p className="mt-1 text-[12px] leading-relaxed text-paper/70">
+                As fotos são comprimidas e guardadas no seu site. Use fotos reais do seu trabalho: convertem mais.
+              </p>
             </div>
-          </Section>
-        </div>
-
-        {/* Pré-visualização */}
-        <aside className="lg:sticky lg:top-24 lg:self-start">
-          <div className="overflow-hidden rounded-[26px] border border-ink/10 bg-white shadow-xl shadow-black/5">
-            <div className="flex items-center justify-between border-b border-ink/10 px-4 py-3">
-              <span className="inline-flex items-center gap-2 text-[13px] font-semibold">
-                <Eye className="size-4" /> Pré-visualização ao vivo
-              </span>
-              <div className="flex rounded-full bg-paper p-1">
-                <button
-                  onClick={() => setDevice("desktop")}
-                  className={`rounded-full px-3 py-1 text-[12.5px] font-medium ${device === "desktop" ? "bg-white shadow-sm" : "text-stone"}`}
-                >
-                  Desktop
-                </button>
-                <button
-                  onClick={() => setDevice("mobile")}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-medium ${device === "mobile" ? "bg-white shadow-sm" : "text-stone"}`}
-                >
-                  <Smartphone className="size-3.5" /> Celular
-                </button>
-              </div>
-            </div>
-            <div className={`grid place-items-center bg-paper p-4 ${device === "mobile" ? "" : ""}`}>
-              <div className={`overflow-hidden rounded-2xl bg-white shadow-inner ring-1 ring-ink/10 ${device === "mobile" ? "w-[300px]" : "w-full"}`}>
-                <DemoThumb niche={niche} palette={pal} content={draft} whatsapp={digits(form.whatsapp)} offset={0} className="aspect-[3/4]" />
-              </div>
-            </div>
-            <p className="border-t border-ink/10 px-4 py-3 text-[12px] text-stone">
-              Mostrando o topo da página. Para ver o site inteiro com suas alterações salvas, use <strong>Ver</strong>.
-            </p>
-          </div>
-          <div className="mt-4 grid gap-2 text-[13px] text-stone">
-            <span className="flex items-center gap-2">
-              <Lock className="size-3.5" /> Só você, logado nesta conta, consegue ver e usar este painel.
-            </span>
-            <span className="flex items-center gap-2">
-              <Check className="size-3.5 text-emerald-600" /> As alterações entram no ar assim que você clica em Salvar.
-            </span>
-            <span className="flex items-center gap-2">
-              <ImageIcon className="size-3.5" /> Seu link exclusivo: <a className="font-mono text-ink underline" href={`/s/${site.id}`} target="_blank" rel="noreferrer">/s/{site.id}</a>
-            </span>
           </div>
         </aside>
-      </main>
+
+        {/* Formulário */}
+        <main className="min-w-0 px-3 pb-32 pt-5 sm:px-6 sm:pt-8 lg:pb-12">
+          <div key={currentTab.key} className="animate-fade-up mx-auto max-w-2xl lg:max-w-none xl:max-w-2xl">
+            <div className="mb-5 flex items-center gap-3">
+              <span className="grid size-11 place-items-center rounded-2xl bg-ink text-paper">
+                <currentTab.icon className="size-5" />
+              </span>
+              <div>
+                <h1 className="text-[20px] font-semibold leading-tight">{currentTab.label}</h1>
+                <p className="text-[12.5px] text-stone">
+                  {dirty ? "Alterações ainda não publicadas" : savedAt ? `Última publicação: ${savedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "Tudo publicado"}
+                </p>
+              </div>
+            </div>
+            <Panel />
+            <div className="mt-6 flex flex-wrap justify-between gap-3 border-t border-ink/10 pt-5">
+              <TabNav current={currentTab.key} tabs={availableTabs} onPick={setTab} dir={-1} />
+              <TabNav current={currentTab.key} tabs={availableTabs} onPick={setTab} dir={1} />
+            </div>
+          </div>
+        </main>
+
+        {/* Prévia (desktop grande) */}
+        <aside className="hidden border-l border-ink/10 px-5 py-6 xl:block">
+          <PreviewStage niche={niche} palette={paletteObj} content={draft} resolve={resolve} whatsapp={whatsapp} siteId={site.id} mode="desktop" />
+        </aside>
+      </div>
+
+      {/* Barra fixa (mobile) */}
+      <div className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 px-4 py-3 backdrop-blur-xl lg:hidden">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1 text-[12.5px] text-stone">
+            {dirty ? <span className="font-semibold text-ink">Você tem alterações não publicadas</span> : savedAt ? "Tudo salvo ✓" : "Edite e toque em publicar"}
+          </div>
+          <button
+            onClick={() => void save()}
+            disabled={saving || !dirty}
+            className={cn("inline-flex items-center gap-2 rounded-full px-5 py-3 text-[14px] font-semibold", dirty ? "bg-ink text-paper" : "bg-ink/10 text-stone")}
+          >
+            {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Publicar
+          </button>
+        </div>
+      </div>
+
+      {previewOpen && (
+        <div className="fixed inset-0 z-[80] flex flex-col bg-ink/95 backdrop-blur">
+          <div className="flex items-center justify-between px-4 py-3 text-paper">
+            <span className="text-[13px] font-semibold">Prévia das alterações</span>
+            <button onClick={() => setPreviewOpen(false)} className="grid size-10 place-items-center rounded-full bg-white/10">
+              <X className="size-5" />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3">
+            <PreviewStage niche={niche} palette={paletteObj} content={draft} resolve={resolve} whatsapp={whatsapp} siteId={site.id} mode="mobile" framed />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TabNav<T extends { key: string; label: string }>({ current, tabs, onPick, dir }: { current: string; tabs: T[]; onPick: (k: any) => void; dir: -1 | 1 }) {
+  const i = tabs.findIndex(t => t.key === current);
+  const target = tabs[i + dir];
+  if (!target) return <span />;
+  return (
+    <button onClick={() => onPick(target.key)} className={cn("rounded-full border border-ink/15 bg-white px-4 py-2 text-[13px] font-semibold", dir === 1 && "ml-auto")}>
+      {dir === -1 ? "← " : ""}
+      {target.label}
+      {dir === 1 ? " →" : ""}
+    </button>
+  );
+}
+
+/** Prévia do site com escala responsiva. */
+function PreviewStage({
+  niche,
+  palette,
+  content,
+  resolve,
+  whatsapp,
+  siteId,
+  mode,
+  framed,
+}: {
+  niche: ReturnType<typeof nicheBySlug> & {};
+  palette: ReturnType<typeof paletteById>;
+  content: SiteContent | null;
+  resolve: ReturnType<typeof assetResolver>;
+  whatsapp: string;
+  siteId: string;
+  mode: "desktop" | "mobile";
+  framed?: boolean;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.3);
+  const [h, setH] = useState(800);
+  const width = mode === "desktop" ? 1280 : 390;
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setScale(Math.min(1, el.clientWidth / width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width]);
+
+  useEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setH(el.scrollHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [mode, content, palette.id]);
+
+  return (
+    <div className={cn(mode === "desktop" && "sticky top-24")}>
+      {mode === "desktop" && (
+        <div className="mb-2 flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-[12px] font-semibold text-stone">
+            <Monitor className="size-3.5" /> Prévia ao vivo
+          </span>
+          <span className="flex items-center gap-1 text-[11px] text-stone">
+            <Smartphone className="size-3" /> a versão celular está aberta no botão “Prévia”
+          </span>
+        </div>
+      )}
+      <div
+        ref={box}
+        className={cn("overflow-hidden rounded-[22px] border border-ink/15 bg-white shadow-[0_30px_60px_-30px_rgba(14,14,16,.4)]", mode === "desktop" && "max-h-[calc(100vh-10rem)] overflow-y-auto")}
+      >
+        <div style={{ height: h * scale }} className="relative">
+          <div
+            ref={inner}
+            onClickCapture={e => {
+              const a = (e.target as HTMLElement).closest("a,button");
+              if (a && a.closest("[data-preview]")) {
+                if (a.tagName === "A") e.preventDefault();
+              }
+            }}
+            style={{ width, transform: `scale(${scale})`, transformOrigin: "top left" }}
+            className={cn("absolute left-0 top-0", mode === "mobile" && scale < 1 && "left-1/2 -translate-x-1/2")}
+            data-preview
+          >
+            <DemoSite niche={niche as never} palette={palette} content={content} resolve={resolve} whatsapp={whatsapp} embedded={mode !== "mobile"} linkBase={sitePath(niche.slug)} />
+          </div>
+        </div>
+      </div>
+      {framed && <p className="mt-2 text-center text-[11.5px] text-paper/60">Site com {siteId} · escala reduzida</p>}
     </div>
   );
 }

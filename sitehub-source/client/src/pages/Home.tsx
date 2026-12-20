@@ -6,7 +6,9 @@ import { CATEGORIES } from "@/data/categories";
 import type { CategoryId, Niche, PaletteId } from "@/data/types";
 import { paletteById, PALETTES } from "@/data/palettes";
 import { searchNiches } from "@/lib/search";
-import { getSettings, whatsappLink } from "@/config";
+import { whatsappLink } from "@/config";
+import { usePublicConfig } from "@/contexts/PublicConfigContext";
+import { useFirebaseAuth } from "@/contexts/FirebaseAuthContext";
 import { sitePath } from "@/lib/siteRoutes";
 import DemoThumb from "@/components/DemoThumb";
 import PalettePicker from "@/components/PalettePicker";
@@ -39,7 +41,7 @@ export default function Home() {
   const [category, setCategory] = useState<CategoryId | "todos">("todos");
   const [sort, setSort] = useState<"catalogo" | "az">("catalogo");
   const [colors, setColor] = useCardColors();
-  const settings = getSettings();
+  const { config, priceLabel } = usePublicConfig();
 
   useEffect(() => {
     document.title = "Vitrion Sites — sites prontos para o seu negócio";
@@ -147,11 +149,16 @@ export default function Home() {
         )}
       </section>
 
-      <HowItWorks />
+      {config.maintenanceMessage && (
+        <div className="border-b border-ink/10 bg-lime/40">
+          <div className="mx-auto max-w-[1400px] px-5 py-3 text-center text-[13.5px] font-semibold sm:px-8">{config.maintenanceMessage}</div>
+        </div>
+      )}
+      <HowItWorks priceLabel={priceLabel} />
       <Features />
       <ColorsShowcase />
       <Faq />
-      <FinalCta price={settings.price} />
+      <FinalCta price={`${priceLabel}/mês`} />
       <Footer />
     </div>
   );
@@ -169,7 +176,7 @@ function Nav() {
   }, []);
   return (
     <header className={`fixed inset-x-0 top-0 z-50 transition-all ${scrolled ? "py-3" : "py-5"}`}>
-      <div className={`mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-5 sm:px-8`}>
+      <div className={`mx-auto flex max-w-[1400px] items-center justify-between gap-2 px-4 sm:gap-4 sm:px-8`}>
         <div className={`flex items-center gap-8 rounded-full transition ${scrolled ? "bg-white/85 px-5 py-2.5 shadow-sm ring-1 ring-ink/10 backdrop-blur-xl" : ""}`}>
           <Link href="/">
             <Wordmark />
@@ -182,23 +189,25 @@ function Nav() {
           </nav>
         </div>
         <div className="flex items-center gap-2">
+          <AdminNavLink />
           <Link
             href="/meu-negocio"
-            className="inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2.5 text-[13.5px] font-semibold ring-1 ring-ink/10 backdrop-blur transition hover:bg-white"
+            title="Acessar meu negócio"
+            aria-label="Acessar meu negócio"
+            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white/80 px-3.5 py-2.5 text-[13.5px] font-semibold ring-1 ring-ink/10 backdrop-blur transition hover:bg-white md:px-4"
           >
             <BriefcaseBusiness className="size-4" />
             <span className="hidden md:inline">Acessar meu negócio</span>
-            <span className="md:hidden">Meu negócio</span>
           </Link>
           <a
             href={whatsappLink("Olá! Vi a vitrine de sites e quero saber mais.")}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-[13.5px] font-semibold text-paper transition hover:bg-ink/85 sm:px-5"
+            aria-label="Falar no WhatsApp"
+            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-ink px-3.5 py-2.5 text-[13.5px] font-semibold text-paper transition hover:bg-ink/85 sm:px-5"
           >
             <WhatsAppIcon className="size-4" />
             <span className="hidden sm:inline">Fale conosco</span>
-            <span className="sm:hidden">WhatsApp</span>
           </a>
         </div>
       </div>
@@ -210,7 +219,7 @@ function Hero({ query, setQuery }: { query: string; setQuery: (v: string) => voi
   const [, navigate] = useLocation();
   const fan = [nicheBySlug("clinicas-odontologicas")!, nicheBySlug("barbearias")!, nicheBySlug("restaurantes-e-lanchonetes")!].filter(Boolean);
   return (
-    <section className="relative z-10 overflow-visible paper-grid pt-32 sm:pt-40">
+    <section className="relative z-10 overflow-x-clip paper-grid pt-32 sm:pt-40">
       <div className="pointer-events-none absolute -right-40 top-10 size-[620px] rounded-full bg-lime/25 blur-[120px]" />
       <div className="relative mx-auto grid max-w-[1400px] items-center gap-16 px-5 pb-20 sm:px-8 lg:grid-cols-[1.1fr_0.9fr] lg:pb-28">
         <div className="animate-fade-up">
@@ -286,6 +295,7 @@ function Hero({ query, setQuery }: { query: string; setQuery: (v: string) => voi
 function CatalogCard({ niche, color, onColor, index }: { niche: Niche; color: PaletteId; onColor: (c: PaletteId) => void; index: number }) {
   const [, navigate] = useLocation();
   const pal = paletteById(color);
+  const { priceLabel } = usePublicConfig();
   const cat = CATEGORIES.find(c => c.id === niche.category);
   const href = sitePath(niche.slug);
   return (
@@ -308,6 +318,9 @@ function CatalogCard({ niche, color, onColor, index }: { niche: Niche; color: Pa
       <div className="relative aspect-[4/3] overflow-hidden" style={{ background: pal.bg }}>
         <DemoThumb niche={niche} palette={pal} className="absolute inset-0 transition duration-700 group-hover:scale-[1.015]" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/0 via-ink/0 to-transparent opacity-0 transition group-hover:from-ink/45 group-hover:opacity-100" />
+        <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11.5px] font-semibold shadow-sm ring-1 ring-ink/10">
+          {priceLabel}<span className="font-normal text-stone">/mês</span>
+        </span>
         <div className="absolute inset-x-4 bottom-4 flex translate-y-3 items-center justify-between opacity-0 transition duration-300 group-hover:translate-y-0 group-hover:opacity-100">
           <span className="rounded-full bg-paper px-4 py-2.5 text-[13.5px] font-semibold text-ink shadow-lg">Ver demonstração</span>
           <span className="grid size-10 place-items-center rounded-full bg-lime text-ink shadow-lg">
@@ -343,12 +356,12 @@ function SectionTitle({ kicker, title, text, center = false }: { kicker: string;
   );
 }
 
-function HowItWorks() {
+function HowItWorks({ priceLabel }: { priceLabel: string }) {
   const steps = [
     { n: "01", t: "Escolha o tipo de site", d: "Use a busca inteligente ou navegue pelo catálogo de 30 modelos.", icon: Search },
     { n: "02", t: "Veja a demonstração", d: "Navegue pelo site real, completo, exatamente como ele ficaria no seu negócio.", icon: Sparkles },
-    { n: "03", t: "Escolha a cor e compre", d: "Teste as 9 cores, preencha seus dados e finalize o pagamento em minutos.", icon: CreditCard },
-    { n: "04", t: "Receba seu link exclusivo", d: "Seu site é personalizado e publicado com um endereço só seu.", icon: Link2 },
+    { n: "03", t: "Escolha a cor e compre", d: `Teste as 9 cores, informe seu WhatsApp e pague com cartão no site: ${priceLabel}/mês.`, icon: CreditCard },
+    { n: "04", t: "Receba seu link exclusivo", d: "Seu site entra no ar na hora, com link exclusivo e painel para editar textos e fotos.", icon: Link2 },
   ];
   return (
     <section id="como-funciona" className="border-y border-ink/10 bg-white">
@@ -461,12 +474,15 @@ function ColorsShowcase() {
 }
 
 function Faq() {
+  const { priceLabel } = usePublicConfig();
   const items = [
-    { q: "Como recebo o meu site?", a: "Depois da compra, seu site é personalizado com a cor escolhida e publicado em um link exclusivo, enviado para o seu WhatsApp. Também fica disponível na página do seu pedido." },
-    { q: "Posso trocar os textos e as fotos?", a: "Sim. Os textos e imagens dos modelos são de demonstração — na entrega, adaptamos tudo para o seu negócio, seus serviços e seus preços." },
+    { q: "Quanto custa?", a: `Cada site custa ${priceLabel} por mês, no cartão de crédito, direto no site. A cobrança é automática todo mês e não há taxa de instalação.` },
+    { q: "Como recebo o meu site?", a: "Assim que o pagamento é aprovado, seu site entra no ar em um link exclusivo (vitrionsites.com/s/seucodigo), salvo na sua conta em “Acessar meu negócio”." },
+    { q: "Consigo editar sozinho?", a: "Sim! Seu painel permite trocar textos, fotos, serviços, preços, depoimentos, perguntas frequentes, endereço, WhatsApp e cor. As mudanças aparecem na hora. Se precisar, nosso suporte também edita por você." },
+    { q: "Posso cancelar quando quiser?", a: "Pode, sem multa. O site continua no ar até o fim do período já pago. Depois disso ele sai do ar, mas seus textos e fotos ficam salvos: basta pagar novamente para reativar." },
+    { q: "Como funciona o pagamento?", a: "O pagamento é feito com cartão de crédito e a mensalidade é cobrada automaticamente todo mês pelo Mercado Pago. Se algum pagamento falhar, avisamos e te ajudamos a atualizar o cartão." },
     { q: "Posso mudar de cor depois?", a: "Claro. A paleta de cores pode ser trocada a qualquer momento, inclusive depois de publicado, direto no seu painel." },
     { q: "O WhatsApp já vem funcionando?", a: "Sim. Todos os botões levam para o seu número, com mensagens prontas diferentes para cada serviço." },
-    { q: "Em quanto tempo fica pronto?", a: "Em até 7 dias úteis após a confirmação do pagamento e do envio das informações do seu negócio." },
   ];
   return (
     <section id="duvidas" className="mx-auto max-w-[1400px] px-5 py-24 sm:px-8">
@@ -500,7 +516,7 @@ function FinalCta({ price }: { price: string }) {
             <h2 className="font-display text-[52px] leading-[0.96] sm:text-[78px]">
               O seu site pode estar no ar <em className="text-lime">essa semana</em>.
             </h2>
-            <p className="mt-6 max-w-lg text-[17px] text-paper/70">Modelos a partir de {price}, com personalização de cor, WhatsApp integrado e link exclusivo.</p>
+            <p className="mt-6 max-w-lg text-[17px] text-paper/70">Todos os modelos por {price} — sem taxa de instalação, com personalização, WhatsApp integrado, link exclusivo e seu painel para editar quando quiser. Cancele quando quiser.</p>
           </div>
           <div className="flex flex-wrap gap-3 lg:justify-end">
             <a href="#modelos" className="rounded-full bg-lime px-7 py-4 text-[15px] font-semibold text-ink transition hover:brightness-95">
@@ -529,9 +545,29 @@ function Footer() {
         <p>Modelos de demonstração. Marcas, textos e imagens são ilustrativos.</p>
         <div className="flex gap-5">
           <a href="#modelos" className="hover:text-ink">Modelos</a>
-          <Link href="/config" className="hover:text-ink">Configurações</Link>
+          <Link href="/meu-negocio" className="hover:text-ink">Acessar meu negócio</Link>
+          <AdminNavLink text />
         </div>
       </div>
     </footer>
+  );
+}
+
+function AdminNavLink({ text = false }: { text?: boolean }) {
+  const { isAdmin } = useFirebaseAuth();
+  if (!isAdmin) return null;
+  return (
+    <Link
+      href="/admin"
+      className={
+        text
+          ? "font-semibold text-ink hover:underline"
+          : "inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-[13.5px] font-semibold text-lime transition hover:bg-ink/90"
+      }
+    >
+      {!text && <ShieldCheck className="size-4" />}
+      <span className="hidden sm:inline">Painel Vitrion</span>
+      {!text && <span className="sm:hidden">Admin</span>}
+    </Link>
   );
 }

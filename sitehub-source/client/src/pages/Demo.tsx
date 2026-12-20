@@ -8,7 +8,7 @@ import DemoSite from "@/components/demo/DemoSite";
 import PalettePicker from "@/components/PalettePicker";
 import BuyDialog from "@/components/BuyDialog";
 import { Wordmark } from "@/components/Brand";
-import { getSettings } from "@/config";
+import { usePublicConfig } from "@/contexts/PublicConfigContext";
 import NotFound from "./NotFound";
 
 export default function Demo() {
@@ -18,7 +18,8 @@ export default function Demo() {
   const corParam = search.get("cor");
   const [color, setColor] = useState<PaletteId>(niche ? (isPaletteId(corParam) ? corParam : niche.defaultColor) : "azul");
   const [buyOpen, setBuyOpen] = useState(() => search.get("comprar") === "1");
-  const settings = getSettings();
+  const { priceLabel } = usePublicConfig();
+  const price = `${priceLabel}/mês`;
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -54,7 +55,7 @@ export default function Demo() {
             <PalettePicker value={color} onChange={setColor} showLabels={false} />
           </div>
           <div className="flex items-center gap-3">
-            <span className="hidden font-display text-[24px] leading-none lg:inline">{settings.price}</span>
+            <span className="hidden font-display text-[24px] leading-none lg:inline">{price}</span>
             <button
               onClick={() => setBuyOpen(true)}
               className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-[14px] font-semibold text-paper transition hover:bg-ink/85"
@@ -76,7 +77,7 @@ export default function Demo() {
 
       {/* CTA fixo mobile */}
       <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-ink/10 bg-paper/95 p-3 backdrop-blur md:hidden">
-        <span className="font-display text-[24px] leading-none">{settings.price}</span>
+        <span className="font-display text-[24px] leading-none">{price}</span>
         <button
           onClick={() => setBuyOpen(true)}
           className="flex-1 rounded-full bg-ink py-3 text-[14.5px] font-semibold text-paper"
