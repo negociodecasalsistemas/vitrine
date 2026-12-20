@@ -7,6 +7,7 @@
  *   assinaturas e pagamentos (aprovados/recusados) e cancelar assinaturas.
  */
 import { addPaymentEvent, paymentExists, Timestamp, type PaymentEvent, type Site } from "./db";
+import { firebaseAuth } from "./firebase";
 
 const SDK_URL = "https://sdk.mercadopago.com/js/v2";
 const API = "https://api.mercadopago.com";
@@ -113,13 +114,18 @@ export async function createPreapproval(
 /* ------------------------------------------------------------------ */
 
 export async function mpFetch<T = any>(accessToken: string, path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
-      ...(init?.headers ?? {}),
-    },
+  const user = firebaseAuth.currentUser;
+  if (!user) throw new Error("Sua sessão expirou. Entre novamente como administrador.");
+  const firebaseIdToken = await user.getIdToken();
+  const res = await fetch("/api/mercadopago", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${firebaseIdToken}` },
+    body: JSON.stringify({
+      accessToken,
+      path,
+      method: init?.method ?? "GET",
+      body: init?.body ?? null,
+    }),
   });
   const text = await res.text();
   let data: any = null;
