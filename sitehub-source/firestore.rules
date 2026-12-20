@@ -11,7 +11,7 @@ service cloud.firestore {
     }
 
     function email() {
-      return signedIn() && request.auth.token.email != null
+      return signedIn() && request.auth.token.email_verified == true && request.auth.token.email != null
         ? request.auth.token.email.lower()
         : '';
     }
@@ -33,13 +33,18 @@ service cloud.firestore {
         && site.get('blockedByAdmin', false) != true
         && site.get('subscription', null) is map
         && site.get('subscription', {}).get('nextPaymentDate', null) is timestamp
+        && !('pendingPix' in site.get('subscription', {}))
+        && !('payerEmail' in site.get('subscription', {}))
+        && !('payerName' in site.get('subscription', {}))
+        && !('payerCpf' in site.get('subscription', {}))
+        && !('cardLast4' in site.get('subscription', {}))
         && request.time <= site.get('subscription', {}).get('nextPaymentDate', null) + graceDur(site);
     }
 
     function isOwner(site) {
       return signedIn() && (
         (site.get('ownerUid', '') is string && site.get('ownerUid', '') == request.auth.uid) ||
-        (site.get('ownerEmail', '') is string && site.get('ownerEmail', '').lower() == email())
+        (email() != '' && site.get('ownerEmail', '') is string && site.get('ownerEmail', '').lower() == email())
       );
     }
 
@@ -47,21 +52,23 @@ service cloud.firestore {
       return siteIsLive(site) || isOwner(site) || isAdmin();
     }
 
-    // Campos que o cliente pode alterar no próprio site.
+    // Campos de conteúdo que o cliente pode alterar no próprio site.
     function onlyOwnerEditable(diff) {
       return diff.affectedKeys().hasOnly([
         'content', 'palette', 'whatsapp', 'businessName', 'updatedAt',
-        'lastEditedBy', 'lastEditedAt', 'status', 'subscription'
+        'lastEditedBy', 'lastEditedAt', 'subscription'
       ]);
     }
 
-    // Renovação: cliente só pode marcar como ativo com vencimento de até ~31 dias.
-    function renewalLooksValid(data) {
-      return data.status == 'active'
-        && data.get('subscription', null) is map
-        && data.get('subscription', {}).get('nextPaymentDate', null) is timestamp
-        && data.get('subscription', {}).get('nextPaymentDate', null) >= request.time
-        && data.get('subscription', {}).get('nextPaymentDate', null) <= request.time + duration.value(32, 'd');
+    // O dono só pode alterar os campos de cancelamento; pagamento/status/vencimento
+    // são gravados exclusivamente pelo servidor ou por um administrador.
+    function ownerSubscriptionChangeIsSafe() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscription'])
+        || (
+          request.resource.data.get('subscription', null) is map
+          && resource.data.get('subscription', null) is map
+          && request.resource.data.subscription.diff(resource.data.subscription).affectedKeys().hasOnly(['autoRenew', 'cancelRequestedAt'])
+        );
     }
 
     /* ---------------- Configuração pública ---------------- */
@@ -72,6 +79,11 @@ service cloud.firestore {
 
     /* ---------------- Credenciais privadas ---------------- */
     match /private/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    /* Dados de cobrança são acessíveis somente ao servidor/Admin. */
+    match /privateBilling/{siteId} {
       allow read, write: if isAdmin();
     }
 
@@ -114,22 +126,14 @@ service cloud.firestore {
           ) ||
           (
             onlyOwnerEditable(request.resource.data.diff(resource.data))
+            && ownerSubscriptionChangeIsSafe()
+            && request.resource.data.status == resource.data.status
             && request.resource.data.ownerUid == resource.data.ownerUid
             && request.resource.data.ownerEmail == resource.data.ownerEmail
             && request.resource.data.get('blockedByAdmin', false) == resource.data.get('blockedByAdmin', false)
             && request.resource.data.get('graceDays', 0) == resource.data.get('graceDays', 0)
             && request.resource.data.get('adminNote', '') == resource.data.get('adminNote', '')
             && request.resource.data.get('createdBy', 'client') == resource.data.get('createdBy', 'client')
-            && (
-              (
-                renewalLooksValid(request.resource.data)
-                && request.resource.data.get('subscription', {}).get('amount', 0) <= 1000
-              ) ||
-              (
-                request.resource.data.status == resource.data.status
-                && request.resource.data.subscription.nextPaymentDate == resource.data.subscription.get('nextPaymentDate', null)
-              )
-            )
           )
         )
       );
@@ -153,14 +157,13 @@ service cloud.firestore {
           || resource.data.ownerEmail == email()
         )
       );
-      allow create: if isAdmin() || (
-        signedIn()
-        && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.status in ['approved', 'pending', 'rejected']
-        && request.resource.data.amount is number
-        && request.resource.data.amount <= 1000
-      );
+      allow create: if isAdmin();
       allow update, delete: if isAdmin();
+    }
+
+    /* Tokens e histórico promocional: nunca expor a lista para clientes. */
+    match /promoCodes/{code} {
+      allow read, create, update, delete: if isAdmin();
     }
 
     /* Demais coleções: bloqueadas */
