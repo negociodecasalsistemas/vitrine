@@ -38,6 +38,7 @@ import { useFirebaseAuth } from "@/contexts/FirebaseAuthContext";
 import { brl, daysUntil, fmtDate, fmtDateTime, formatPhone, mpDetailLabel } from "@/lib/format";
 import { SectionCard, ToggleRow, Field as EField } from "@/components/editor/fields";
 import { StatCard, StatusPill, WhatsAppAction } from "@/components/panel";
+import { BillingMigrationPanel } from "@/components/admin/BillingMigrationPanel";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -343,14 +344,17 @@ export function MercadoPagoPanel() {
   const { mp, setMp, config, sync, runSync, autoSync, setAutoSync, sites } = useAdminData();
   const [publicKey, setPublicKey] = useState("");
   const [token, setToken] = useState("");
+  const [webhookSecret, setWebhookSecret] = useState("");
   const [showToken, setShowToken] = useState(false);
+  const [showWebhookSecret, setShowWebhookSecret] = useState(false);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setPublicKey(mp?.publicKey ?? "");
     setToken(mp?.accessToken ?? "");
-  }, [mp?.publicKey, mp?.accessToken]);
+    setWebhookSecret(mp?.webhookSecret ?? "");
+  }, [mp?.publicKey, mp?.accessToken, mp?.webhookSecret]);
 
   const credentialsReady = !!mp?.publicKey && !!mp?.accessToken;
   const checkoutReady = credentialsReady && mp?.lastTestOk === true && config.checkoutEnabled && config.mpPublicKey === mp.publicKey;
@@ -359,7 +363,7 @@ export function MercadoPagoPanel() {
   const save = async () => {
     setSaving(true);
     try {
-      const patch = { publicKey: publicKey.trim(), accessToken: token.trim() };
+      const patch = { publicKey: publicKey.trim(), accessToken: token.trim(), webhookSecret: webhookSecret.trim() };
       await saveMpCredentials(patch);
       await savePublicConfig({ mpPublicKey: patch.publicKey });
       setMp({ ...(mp ?? { publicKey: "", accessToken: "", env: "production" as const }), ...patch });
@@ -433,6 +437,28 @@ export function MercadoPagoPanel() {
             </button>
           </div>
         </label>
+        <label className="grid gap-1.5">
+          <span className="text-[12.5px] font-semibold">Segredo de assinatura do webhook</span>
+          <div className="relative">
+            <input
+              value={webhookSecret}
+              onChange={e => setWebhookSecret(e.target.value)}
+              type={showWebhookSecret ? "text" : "password"}
+              placeholder="Cole o segredo da aplicação Mercado Pago"
+              className="field pr-12 font-mono text-[13px]"
+              autoComplete="off"
+            />
+            <button type="button" onClick={() => setShowWebhookSecret(v => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-2 text-stone" aria-label={showWebhookSecret ? "Ocultar segredo" : "Mostrar segredo"}>
+              {showWebhookSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+          <span className="text-[11.5px] leading-relaxed text-stone">Necessário para verificar a assinatura criptográfica das notificações. Cadastre o evento <strong>Pagamentos</strong> no painel de desenvolvedores.</span>
+        </label>
+        <div className="grid gap-1.5 rounded-2xl bg-paper p-4">
+          <span className="text-[12px] font-semibold">URL de notificação (webhook Pix)</span>
+          <code className="break-all text-[11px] text-stone">{typeof window !== "undefined" ? `${window.location.origin}/api/mp-webhook` : "https://vitrionsites.vercel.app/api/mp-webhook"}</code>
+          <span className="text-[11.5px] leading-relaxed text-stone">Use a URL do seu domínio de produção. Ative o evento <strong>Pagamentos</strong> e copie o segredo de assinatura para o campo acima.</span>
+        </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => void save()} disabled={saving} className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-3 text-[13.5px] font-semibold text-paper disabled:opacity-60">
             {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Salvar credenciais
@@ -484,8 +510,8 @@ export function MercadoPagoPanel() {
             <BadgeDollarSign className="size-4 text-lime" /> Como funciona a cobrança
           </div>
           <ol className="mt-3 grid gap-2 text-[12.5px] leading-relaxed text-paper/75">
-            <li>1. O cliente escolhe o site e paga no checkout com cartão de crédito.</li>
-            <li>2. Criamos uma assinatura mensal no Mercado Pago (cobrança automática).</li>
+            <li>1. O cliente escolhe cartão (cobrança automática) ou Pix no checkout do próprio site.</li>
+            <li>2. Cartão cria assinatura recorrente; Pix é confirmado por consulta e webhook e precisa ser pago manualmente a cada mês.</li>
             <li>3. Ele pode cancelar quando quiser pelo painel — o site segue até o vencimento.</li>
             <li>4. Sem pagamento, o site sai do ar no vencimento, mas nada é apagado.</li>
             <li>5. Aprovações e recusas aparecem aqui e na visão geral, com WhatsApp do cliente.</li>
@@ -566,6 +592,7 @@ export function SettingsPanel() {
         </button>
       </SectionCard>
       <AdminsCard />
+      <BillingMigrationPanel />
     </div>
   );
 }
