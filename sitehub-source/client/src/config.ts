@@ -1,28 +1,30 @@
 /**
- * CONFIGURAÇÃO DO DONO
+ * CONFIGURAÇÃO PADRÃO DO DONO
  * ------------------------------------------------------------------
- * Edite os valores abaixo ou use a página oculta "/config" no site
- * (salva no navegador e sobrescreve estes valores) para testar.
+ * Os valores reais agora ficam no Firebase (public/config) e podem ser
+ * editados no painel exclusivo (/admin). Aqui ficam apenas os padrões
+ * usados antes de carregar a configuração e no fallback.
  */
+import { whatsappLink as waLink } from "./lib/format";
+
 export interface SiteSettings {
-  /** Nome da sua marca exibido na vitrine. */
   brandName: string;
-  /** Seu WhatsApp com DDI e DDD, só números. Ex.: 5511999999999 */
   whatsappNumber: string;
-  /** Link de pagamento (checkout) usado no botão "Ir para o pagamento". */
-  paymentLink: string;
-  /** Modelo do link exclusivo do cliente após a compra. Use {slug} e {cor}. Ex.: https://cliente.seudominio.com/{slug} */
-  deliveryLinkTemplate: string;
-  /** Preço de cada modelo exibido na compra. Ex.: "R$ 1.497" */
+  /** Preço exibido (texto livre). */
   price: string;
+  /** Valor numérico cobrado por mês, em reais. */
+  monthlyPrice: number;
+  paymentLink: string;
+  deliveryLinkTemplate: string;
 }
 
 export const DEFAULT_SETTINGS: SiteSettings = {
   brandName: "Vitrion Sites",
   whatsappNumber: "5511999999999",
+  price: "R$ 99",
+  monthlyPrice: 99,
   paymentLink: "",
   deliveryLinkTemplate: "",
-  price: "R$ 1.497",
 };
 
 const KEY = "vitrine:settings";
@@ -32,7 +34,10 @@ export function getSettings(): SiteSettings {
   try {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<SiteSettings>) };
+    const parsed = JSON.parse(raw) as Partial<SiteSettings>;
+    // Não aceita mais o preço antigo salvo localmente (R$ 1.497).
+    if (parsed.price && !/99/.test(parsed.price)) delete parsed.price;
+    return { ...DEFAULT_SETTINGS, ...parsed };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -49,8 +54,7 @@ export function resetSettings() {
 }
 
 export function whatsappLink(message: string, number = getSettings().whatsappNumber) {
-  const digits = number.replace(/\D/g, "");
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+  return waLink(number, message);
 }
 
 export function fillTemplate(template: string, slug: string, cor: string) {

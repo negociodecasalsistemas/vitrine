@@ -204,6 +204,8 @@
 
 html { scroll-behavior: smooth; }
 body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); }
+/* Nunca permitir rolagem horizontal no celular (blobs decorativos usam posições negativas). */
+html, body { overflow-x: clip; max-width: 100%; }
 .font-display { font-family: var(--font-display); }
 
 /* Grid paper texture sutil para a vitrine */
@@ -234,3 +236,38 @@ body { background: var(--color-paper); color: var(--color-ink); font-family: var
 @media (prefers-reduced-motion: reduce) {
   .demo-marquee-track { animation: none; }
 }
+
+/* ===== Painéis (cliente e admin) ===== */
+.panel-card {
+  background: #fff;
+  border: 1px solid rgba(14, 14, 16, 0.09);
+  border-radius: 24px;
+}
+.field {
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid rgba(14, 14, 16, 0.12);
+  background: #fff;
+  padding: 0 0.9rem;
+  height: 46px;
+  font-size: 14.5px;
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+textarea.field { height: auto; padding: 0.7rem 0.9rem; line-height: 1.5; }
+.field.pl-11 { padding-left: 2.9rem; }
+.field.pr-12 { padding-right: 2.9rem; }
+.field:focus { border-color: var(--color-ink); box-shadow: 0 0 0 4px rgba(14,14,16,0.06); }
+.field::placeholder { color: #a1a1aa; }
+.pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+.pt-safe { padding-top: env(safe-area-inset-top); }
+
+[data-demo] { scroll-padding-top: 80px; }
+
+/* Evita zoom automático do iOS em campos com fonte < 16px */
+@media (max-width: 640px) {
+  input.field, textarea.field, select.field { font-size: 16px; }
+}
+
+/* Gradiente para a barra inferior fixa em mobile */
+.bottom-bar-fade { box-shadow: 0 -12px 30px -18px rgba(14, 14, 16, .35); }
