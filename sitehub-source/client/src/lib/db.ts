@@ -18,6 +18,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -51,14 +52,14 @@ export interface Subscription {
   nextPaymentDate?: Date | null;
   startedAt?: Date | null;
   amount?: number;
+  baseAmount?: number;
+  paymentMethod?: "credit_card" | "pix" | string;
+  promoDiscountPercent?: number;
+  promoMonthsRemaining?: number;
   autoRenew?: boolean;
   cancelRequestedAt?: Date | null;
   lastPaymentStatus?: string;
   lastPaymentAt?: Date | null;
-  payerEmail?: string;
-  payerName?: string;
-  payerCpf?: string;
-  cardLast4?: string;
   cardBrand?: string;
   statusDetail?: string;
 }
@@ -111,6 +112,22 @@ export interface PaymentEvent {
   resolvedAt?: Date | null;
 }
 
+export type PromoCodeStatus = "available" | "reserved" | "used" | "canceled";
+export interface PromoCode {
+  code: string;
+  discountPercent: number;
+  months: number;
+  status: PromoCodeStatus;
+  createdAt?: Date | null;
+  createdBy?: string;
+  usedAt?: Date | null;
+  usedByEmail?: string;
+  usedByPhone?: string;
+  usedSiteName?: string;
+  usedSiteId?: string;
+  reservedUntil?: Date | null;
+}
+
 export interface PublicConfig {
   price: number;
   priceLabel: string;
@@ -131,6 +148,7 @@ export interface MpCredentials {
   lastTestAt?: Date | null;
   lastTestOk?: boolean | null;
   lastTestMessage?: string;
+  webhookSecret?: string;
 }
 
 export const DEFAULT_PUBLIC_CONFIG: PublicConfig = {
@@ -184,7 +202,16 @@ export const makeId = (size = 10) => {
   return out;
 };
 
+const PROMO_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const makePromoCode = (size = 12) => {
+  const bytes = new Uint8Array(size);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => PROMO_ALPHABET[b % PROMO_ALPHABET.length]).join("");
+};
+
 export function normalizeSite(id: string, data: DocumentData): Site {
+  const publicSubscription = { ...(data.subscription ?? {}) };
+  for (const key of ["pendingPix", "payerEmail", "payerName", "payerCpf", "cardLast4"]) delete publicSubscription[key];
   return {
     id,
     ownerUid: data.ownerUid ?? "",
@@ -199,7 +226,7 @@ export function normalizeSite(id: string, data: DocumentData): Site {
     blockedByAdmin: !!data.blockedByAdmin,
     graceDays: Number(data.graceDays ?? 0),
     subscription: {
-      ...(data.subscription ?? {}),
+      ...publicSubscription,
       nextPaymentDate: toDate(data.subscription?.nextPaymentDate),
       startedAt: toDate(data.subscription?.startedAt),
       lastPaymentAt: toDate(data.subscription?.lastPaymentAt),
@@ -279,6 +306,7 @@ export async function getMpCredentials(): Promise<MpCredentials | null> {
       lastTestAt: toDate(d.lastTestAt),
       lastTestOk: d.lastTestOk ?? null,
       lastTestMessage: d.lastTestMessage ?? "",
+      webhookSecret: d.webhookSecret ?? "",
     };
   } catch {
     return null;
@@ -473,10 +501,6 @@ export async function activateSubscription(
     mpPreapprovalId: string;
     amount: number;
     nextPaymentDate: Date;
-    payerEmail?: string;
-    payerName?: string;
-    payerCpf?: string;
-    cardLast4?: string;
     cardBrand?: string;
     status?: string;
   },
@@ -493,10 +517,6 @@ export async function activateSubscription(
     "subscription.lastPaymentAt": serverTimestamp(),
     "subscription.cancelRequestedAt": null,
     "subscription.statusDetail": "",
-    ...(sub.payerEmail ? { "subscription.payerEmail": sub.payerEmail } : {}),
-    ...(sub.payerName ? { "subscription.payerName": sub.payerName } : {}),
-    ...(sub.payerCpf ? { "subscription.payerCpf": sub.payerCpf } : {}),
-    ...(sub.cardLast4 ? { "subscription.cardLast4": sub.cardLast4 } : {}),
     ...(sub.cardBrand ? { "subscription.cardBrand": sub.cardBrand } : {}),
     updatedAt: serverTimestamp(),
   });
@@ -652,6 +672,73 @@ export function subscribeMyPayments(uid: string, cb: (payments: PaymentEvent[]) 
     },
     () => cb([]),
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Tokens promocionais — leitura e gestão restritas ao administrador    */
+/* ------------------------------------------------------------------ */
+
+const normalizePromoCode = (id: string, data: DocumentData): PromoCode => ({
+  code: id,
+  discountPercent: Number(data.discountPercent ?? 0),
+  months: Number(data.months ?? 1),
+  status: data.status ?? "available",
+  createdAt: toDate(data.createdAt),
+  createdBy: data.createdBy ?? "",
+  usedAt: toDate(data.usedAt),
+  usedByEmail: data.usedByEmail ?? "",
+  usedByPhone: data.usedByPhone ?? "",
+  usedSiteName: data.usedSiteName ?? "",
+  usedSiteId: data.usedSiteId ?? "",
+  reservedUntil: toDate(data.reservedUntil),
+});
+
+export function subscribePromoCodes(cb: (codes: PromoCode[]) => void, onError?: (e: FirestoreError) => void) {
+  return onSnapshot(collection(firebaseDb, "promoCodes"), snap => {
+    const list = snap.docs.map(d => normalizePromoCode(d.id, d.data()));
+    list.sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+    cb(list);
+  }, onError);
+}
+
+export async function generatePromoCodes(params: { count: number; discountPercent: number; months: number; createdBy: string }) {
+  const count = Math.max(1, Math.min(450, Math.floor(params.count)));
+  const discountPercent = Math.max(1, Math.min(99, Math.floor(params.discountPercent)));
+  const months = Math.max(1, Math.min(120, Math.floor(params.months)));
+  const codes = new Set<string>();
+  while (codes.size < count) codes.add(makePromoCode());
+  const list = [...codes];
+  for (let i = 0; i < list.length; i += 450) {
+    const batch = writeBatch(firebaseDb);
+    for (const code of list.slice(i, i + 450)) {
+      batch.set(doc(firebaseDb, "promoCodes", code), {
+        code,
+        discountPercent,
+        months,
+        status: "available",
+        createdBy: params.createdBy,
+        createdAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
+  return list;
+}
+
+export async function cancelPromoCode(code: string) {
+  const ref = doc(firebaseDb, "promoCodes", code);
+  await runTransaction(firebaseDb, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error("Token não encontrado.");
+    const data = snap.data();
+    if (data.status === "used" || data.status === "canceled") throw new Error("Este token já foi usado ou anulado.");
+    if (data.status === "reserved") {
+      const reservedUntil = toDate(data.reservedUntil);
+      const safeToCancelAt = (reservedUntil?.getTime() ?? Number.POSITIVE_INFINITY) + 30 * 60 * 1000;
+      if (Date.now() < safeToCancelAt) throw new Error("Este token está protegido enquanto existe uma tentativa de pagamento. Tente anulá-lo depois da reserva expirar.");
+    }
+    tx.update(ref, { status: "canceled", canceledAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  });
 }
 
 /* ------------------------------------------------------------------ */
