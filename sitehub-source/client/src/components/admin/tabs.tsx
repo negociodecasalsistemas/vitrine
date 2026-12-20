@@ -25,7 +25,6 @@ import { useAdminData, useAdminMetrics } from "./AdminData";
 import {
   addAdmin,
   computeStatus,
-  DAY,
   listAdmins,
   removeAdmin,
   saveMpCredentials,
@@ -48,7 +47,6 @@ import { cn } from "@/lib/utils";
 export function OverviewPanel() {
   const { sites, payments, sync } = useAdminData();
   const m = useAdminMetrics();
-  const [now] = useState(Date.now());
 
   const alerts = useMemo(() => {
     const list = sites ?? [];
@@ -62,10 +60,10 @@ export function OverviewPanel() {
     const cancelReq = list.filter(s => s.subscription?.cancelRequestedAt && s.status === "active");
     const noPay = list.filter(s => {
       const st = computeStatus(s);
-      return (st === "pending" || st === "canceled") && !s.subscription?.nextPaymentDate && s.createdAt && now - s.createdAt.getTime() > DAY;
+      return (st === "pending" || st === "canceled") && !s.subscription?.nextPaymentDate && !!s.createdAt;
     });
     return { rejected, expired, expiring, cancelReq, noPay };
-  }, [sites, payments, now]);
+  }, [sites, payments]);
 
   const totalAlerts = alerts.rejected.length + alerts.expired.length + alerts.expiring.length + alerts.cancelReq.length + alerts.noPay.length;
 
@@ -140,7 +138,7 @@ export function OverviewPanel() {
           icon={Users}
           tone="zinc"
           title="Clientes que ainda não pagaram"
-          hint="Ajude a concluir a compra."
+          hint="Pedidos aparecem assim que o cliente começa — sem esperar 24 horas."
           items={alerts.noPay.slice(0, 8).map(s => siteAlert(s, `Olá! Aqui é da Vitrion Sites. Vi que você começou o site "${siteName(s)}" mas o pagamento ainda não foi concluído. Posso te ajudar a finalizar?`))}
         />
       </div>
@@ -342,7 +340,7 @@ export function PaymentsPanel() {
 /* ------------------------------------------------------------------ */
 
 export function MercadoPagoPanel() {
-  const { mp, setMp, sync, runSync, autoSync, setAutoSync, sites } = useAdminData();
+  const { mp, setMp, config, sync, runSync, autoSync, setAutoSync, sites } = useAdminData();
   const [publicKey, setPublicKey] = useState("");
   const [token, setToken] = useState("");
   const [showToken, setShowToken] = useState(false);
@@ -354,7 +352,8 @@ export function MercadoPagoPanel() {
     setToken(mp?.accessToken ?? "");
   }, [mp?.publicKey, mp?.accessToken]);
 
-  const ready = !!mp?.publicKey && !!mp?.accessToken;
+  const credentialsReady = !!mp?.publicKey && !!mp?.accessToken;
+  const checkoutReady = credentialsReady && mp?.lastTestOk === true && config.checkoutEnabled && config.mpPublicKey === mp.publicKey;
   const recurring = (sites ?? []).filter(s => s.subscription?.mpPreapprovalId).length;
 
   const save = async () => {
@@ -362,8 +361,9 @@ export function MercadoPagoPanel() {
     try {
       const patch = { publicKey: publicKey.trim(), accessToken: token.trim() };
       await saveMpCredentials(patch);
+      await savePublicConfig({ mpPublicKey: patch.publicKey });
       setMp({ ...(mp ?? { publicKey: "", accessToken: "", env: "production" as const }), ...patch });
-      toast.success("Credenciais salvas");
+      toast.success("Credenciais salvas. Teste a conexão para liberar o checkout no site.");
     } catch {
       toast.error("Não foi possível salvar. Verifique as regras do Firestore.");
     } finally {
@@ -373,12 +373,22 @@ export function MercadoPagoPanel() {
 
   const test = async () => {
     if (!token.trim()) return toast.error("Cole o Access Token");
+    if (!publicKey.trim()) return toast.error("Cole também a Public Key");
     setTesting(true);
     try {
       const me = await testConnection(token.trim());
-      await saveMpCredentials({ lastTestAt: new Date(), lastTestOk: true, lastTestMessage: `Conectado a ${me.nickname || me.id}`, env: token.startsWith("APP_USR") ? "production" : "test" });
-      setMp(m => ({ ...(m ?? { publicKey, accessToken: token, env: "production" as const }), lastTestOk: true, lastTestMessage: `Conectado a ${me.nickname || me.id}`, lastTestAt: new Date() }));
-      toast.success(`Conexão OK: ${me.nickname || me.email}`);
+      const verified = {
+        publicKey: publicKey.trim(),
+        accessToken: token.trim(),
+        lastTestAt: new Date(),
+        lastTestOk: true,
+        lastTestMessage: `Conectado a ${me.nickname || me.id}`,
+        env: token.startsWith("APP_USR") ? "production" as const : "test" as const,
+      };
+      await saveMpCredentials(verified);
+      await savePublicConfig({ mpPublicKey: verified.publicKey, checkoutEnabled: true });
+      setMp(m => ({ ...(m ?? { publicKey: "", accessToken: "", env: "production" as const }), ...verified }));
+      toast.success(`Conexão OK: ${me.nickname || me.email}. Checkout com cartão ativado no site.`);
     } catch (err) {
       const msg = (err as Error).message || "Token inválido";
       await saveMpCredentials({ lastTestAt: new Date(), lastTestOk: false, lastTestMessage: msg }).catch(() => undefined);
@@ -395,9 +405,13 @@ export function MercadoPagoPanel() {
         title="Credenciais de produção"
         description="Encontre em Mercado Pago → Seu negócio → Configurações → Gerenciar integrações e aplicativos. Use as credenciais de produção da aplicação “Checkout Pro / Online”. O Access Token fica guardado só para administradores."
       >
-        <div className={cn("flex items-center gap-2 rounded-2xl px-4 py-3 text-[13px] font-semibold", ready ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900")}>
-          {ready ? <ShieldCheck className="size-4" /> : <KeyRound className="size-4" />}
-          {ready ? "Pagamento com cartão liberado no site" : "Cole as duas chaves para liberar o pagamento"}
+        <div className={cn("flex items-center gap-2 rounded-2xl px-4 py-3 text-[13px] font-semibold", checkoutReady ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900")}>
+          {checkoutReady ? <ShieldCheck className="size-4" /> : <KeyRound className="size-4" />}
+          {checkoutReady
+            ? "Checkout com cartão testado e publicado"
+            : credentialsReady
+              ? "Credenciais salvas; teste a conexão para publicar o checkout"
+              : "Cole as duas chaves para configurar o pagamento"}
         </div>
         <label className="grid gap-1.5">
           <span className="text-[12.5px] font-semibold">Public Key</span>
@@ -612,4 +626,3 @@ function AdminsCard() {
     </SectionCard>
   );
 }
-
